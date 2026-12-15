@@ -1,0 +1,37 @@
+// Shapes of the backend API contract (snake_case, as the server sends them).
+
+export type Color = 'white' | 'black'
+
+export interface LineSummary {
+  id: string
+  name: string
+  moves: number
+}
+
+export interface OpeningSummary {
+  id: string
+  name: string
+  lines: LineSummary[]
+}
+
+export interface StartRequest {
+  opening_id: string
+  line_id: string
+  color: Color
+  depth: number
+}
+
+export interface StartResponse {
+  session_id: string
+  fen: string
+  bot_move: string | null
+  done: boolean
+}
+
+export interface MoveResponse {
+  correct: boolean
+  expected: string
+  bot_move: string | null
+  fen: string
+  done: boolean
+}

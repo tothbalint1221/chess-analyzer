@@ -1,0 +1,31 @@
+fieldset.picker { min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 14px; margin: 0; container-type: inline-size }
+.picker-row { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px }
+.picker .picker__select, .picker .picker__color { height: 39px; padding: 5px 8px; font-size: 14px; min-width: 0 }
+.catalog-search { position: relative }
+.catalog-search input { font: inherit; background: var(--input); color: var(--text); padding: 10px 12px; width: 100%; border: 1px solid var(--border); border-radius: 9px }
+.results, .tree-scroll { background: var(--input); border-radius: 8px; border: 1px solid var(--border); overflow-y: auto; overscroll-behavior: contain; padding: 5px }
+.results { position: absolute; width: 100%; z-index: 6; max-height: 340px; top: 100%; box-shadow: 0 12px 30px #0004 }
+.results small, .line-tree small { display: block; font-size: 12px; font-weight: normal; color: var(--muted) }
+.results > small { padding: 5px 9px }
+.results button, .line-tree button, .line-tree summary { background: transparent; border: 0; font-size: 14px; width: 100%; justify-content: space-between; text-align: left; padding: 6px 9px; cursor: pointer }
+.results button { display: block }
+.tree-scroll { max-height: 150px }
+.line-tree details { padding-left: 10px; border-left: 1px solid var(--border) }
+.line-tree details:not([open]) { padding-left: 0; border: none }
+.line-tree summary { color: var(--muted); font-weight: 600 }
+.line-tree button:hover, .line-tree summary:hover, .results button:hover, .playback button:hover { background: var(--button); color: var(--text) }
+.line-tree button[aria-pressed=true], .score button[aria-current] { color: var(--link); background: color-mix(in srgb, var(--accent) 15%, var(--input)) }
+.picker .group-link { color: var(--link); font-size: 13px; padding: 2px 6px; border: 0; background: transparent }
+.transport, .score, .branch-start { display: flex; align-items: center; gap: 4px; font-size: 14px }
+.transport strong { margin-right: auto }
+.playback button { padding: 6px; border-radius: 6px; background: transparent; border: none }
+.transport svg { width: 17px; height: 17px }
+.score { flex-wrap: wrap; gap: 1px; margin-top: 3px }
+.score button { padding: 3px 6px }
+.branch-start { gap: 8px; cursor: pointer; color: var(--muted) }
+.branch-start input { accent-color: var(--accent); width: 16px; height: 16px }
+@container (max-width: 390px) {
+  .picker-row { grid-template-columns: 1fr; gap: 10px }
+  .transport { flex-wrap: wrap }
+}
+@media(min-width:761px) { .workspace:has(.picker) .table { position: sticky; top: 0 } }

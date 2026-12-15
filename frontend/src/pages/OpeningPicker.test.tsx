@@ -10,17 +10,17 @@ import { OpeningPicker } from './OpeningPicker'
 const session: StartResponse = { session_id: 's1', fen: 'fen', bot_move: 'e2e4', done: false }
 
 function fakeApi(): ApiClient {
-  return {
-    getOpenings: async () => [
-      {
-        id: 'french',
-        name: 'French Defense',
-        lines: [
-          { id: 'advance', name: 'Advance Variation', moves: 8 },
-          { id: 'winawer', name: 'Winawer Variation', moves: 6 },
-        ],
-      },
+  const opening = {
+    id: 'french', name: 'French Defense', lines: [
+      { id: 'advance', name: 'Advance Variation', variation: 'Advance', moves: 1,
+        pgn: '1. e4', uci: ['e2e4'], variation_ply: 1 },
+      { id: 'winawer', name: 'Winawer Variation', variation: 'Winawer', moves: 6,
+        pgn: '1. e4 e6 2. d4 d5 3. Nc3 Bb4', uci: ['e2e4','e7e6','d2d4','d7d5','b1c3','f8b4'], variation_ply: 5 },
     ],
+  }
+  return {
+    getOpenings: async () => [opening],
+    getOpening: async () => opening,
     startTraining: vi.fn(async () => session),
     playMove: vi.fn(),
     getHint: vi.fn(),
@@ -34,22 +34,23 @@ test('starts training with the chosen line, color and depth', async () => {
   const container = document.createElement('div')
   const root = createRoot(container)
 
-  await act(async () => root.render(<OpeningPicker api={api} onStart={onStart} onColorChange={onColorChange} />))
+  await act(async () => root.render(<OpeningPicker active onPreview={vi.fn()} api={api} onStart={onStart} onColorChange={onColorChange} />))
 
-  const lineSelect = container.querySelector<HTMLSelectElement>('select[name="line"]')!
+  const lineSelect = container.querySelectorAll('select')[1]
   await act(async () => {
-    lineSelect.value = 'winawer'
+    lineSelect.value = 'Winawer'
     lineSelect.dispatchEvent(new Event('change', { bubbles: true }))
   })
+  await act(async () => container.querySelector<HTMLInputElement>('input[type=checkbox]')!.click())
   const black = [...container.querySelectorAll('button')].find((button) => button.textContent === 'Black')!
   await act(async () => black.click())
   const start = [...container.querySelectorAll('button')].find((button) => button.textContent === 'Start training')!
   await act(async () => start.click())
 
-  const settings = { opening_id: 'french', line_id: 'winawer', color: 'black', depth: 6 }
+  const settings = { opening_id: 'french', line_id: 'winawer', color: 'black', depth: 6, start_ply: 5 }
   expect(api.startTraining).toHaveBeenCalledWith(settings)
-  expect(onStart).toHaveBeenCalledWith(session, settings, { opening: 'French Defense', line: 'Winawer Variation' })
+  expect(onStart).toHaveBeenCalledWith(session, settings, expect.objectContaining({ prefix: ['e2e4','e7e6','d2d4','d7d5','b1c3'] }))
   expect(onColorChange).toHaveBeenCalledWith('black')
 
-  root.unmount()
+  await act(async () => root.unmount())
 })

@@ -1,167 +1,190 @@
-import { useEffect, useState } from 'react'
-import type { ApiClient, Color, LineSummary, OpeningSummary, StartRequest, StartResponse } from '../api'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ApiClient, Color, LineDetail, OpeningDetail, OpeningSummary, StartRequest, StartResponse } from '../api'
+import { LinePlayback, type Position } from '../components/LinePlayback'
+import { LineTree } from '../components/LineTree'
+import { branches, movesOf, notation, OpeningIndex } from '../training/catalog'
+import './picker.css'
 
-const MAX_DEPTH = 20
-const COLORS: { value: Color; label: string }[] = [
-  { value: 'white', label: 'White' },
-  { value: 'black', label: 'Black' },
-]
-
-/** Display names of the chosen opening and line, for the training title. */
 export interface TrainingNames {
   opening: string
   line: string
+  prefix?: string[]
+  group?: OpeningSummary
 }
 
-export interface OpeningPickerProps {
+interface OpeningPickerProps {
   api: ApiClient
+  active: boolean
   onStart: (session: StartResponse, settings: StartRequest, names: TrainingNames) => void
-  /** Called when the user picks a color, e.g. to turn the preview board. */
-  onColorChange?: (color: Color) => void
+  onColorChange: (color: Color) => void
+  onPreview: (position: Position | undefined) => void
 }
 
-function maxDepth(line: LineSummary | undefined): number {
-  return line ? Math.min(MAX_DEPTH, line.moves) : 1
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'Something went wrong'
-}
-
-/** Choose opening, line, color and depth, then start a training session. */
-export function OpeningPicker({ api, onStart, onColorChange }: OpeningPickerProps) {
-  const [openings, setOpenings] = useState<OpeningSummary[]>([])
-  const [openingId, setOpeningId] = useState('')
-  const [lineId, setLineId] = useState('')
+export function OpeningPicker({ api, active, onStart, onColorChange, onPreview }: OpeningPickerProps) {
+  const [index, setIndex] = useState<OpeningIndex>()
+  const [opening, setOpening] = useState<OpeningDetail>()
+  const [line, setLine] = useState<LineDetail>()
+  const [hover, setHover] = useState<LineDetail>()
+  const [group, setGroup] = useState<LineDetail[]>()
+  const [branch, setBranch] = useState(0)
+  const [fromBranch, setFromBranch] = useState(false)
   const [color, setColor] = useState<Color>('white')
   const [depth, setDepth] = useState(1)
+  const [query, setQuery] = useState('')
+  const [limit, setLimit] = useState(40)
+  const tree = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const box = tree.current
+    const row = box?.querySelector<HTMLElement>('[aria-pressed=true]')
+    if (!box || !row) return
+    const top = row.getBoundingClientRect().top - box.getBoundingClientRect().top
+    if (top < 0 || top + row.offsetHeight > box.clientHeight) {
+      box.scrollTop += top - (box.clientHeight - row.offsetHeight) / 2
+    }
+  }, [line])
   const [starting, setStarting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState('')
+  const selection = useRef(0)
+  const variations = useMemo(() => {
+    const groups = new Map<string, LineDetail[]>()
+    for (const item of opening?.lines ?? []) {
+      const key = item.variation ?? 'Main line'
+      if (!groups.has(key)) groups.set(key, [])
+      groups.get(key)!.push(item)
+    }
+    return groups
+  }, [opening])
+  const variation = line?.variation ?? 'Main line'
+  const lines = variations.get(variation) ?? []
+  const matches = useMemo(() => index?.search(query) ?? [], [query, index])
+  const startPly = fromBranch ? branch : 0
 
-  const opening = openings.find((item) => item.id === openingId)
-  const line = opening?.lines.find((item) => item.id === lineId)
-
-  function selectLine(next: LineSummary | undefined) {
-    setLineId(next?.id ?? '')
-    setDepth(maxDepth(next))
+  function choose(next: LineDetail, ply = next.variation_ply, scope?: LineDetail[]) {
+    setLine(next)
+    setHover(undefined)
+    setDepth(next.moves)
+    const shortest = scope ? Math.min(...scope.map(l => l.moves)) : next.moves
+    setBranch(ply < shortest ? ply : 0)
+    setFromBranch(false)
+    setGroup(scope)
+    setError('')
   }
 
-  function selectColor(next: Color) {
-    setColor(next)
-    onColorChange?.(next)
-  }
-
-  function selectOpening(next: OpeningSummary | undefined) {
-    setOpeningId(next?.id ?? '')
-    selectLine(next?.lines[0])
+  async function load(id: string, lineId?: string) {
+    const ticket = ++selection.current
+    setQuery('')
+    setError('')
+    setLine(undefined)
+    setOpening(undefined)
+    onPreview(undefined)
+    try {
+      const detail = await api.getOpening(id)
+      if (ticket !== selection.current) return
+      setOpening(detail)
+      const target = detail.lines.find(item => item.id === lineId) ?? detail.lines[0]
+      if (target) choose(target)
+    } catch {
+      if (ticket === selection.current) setError('Could not load lines. Select an opening to try again.')
+    }
   }
 
   useEffect(() => {
-    let active = true
-    api
-      .getOpenings()
-      .then((loaded) => {
-        if (!active) return
-        setOpenings(loaded)
-        selectOpening(loaded[0])
-      })
-      .catch((reason) => active && setError(errorMessage(reason)))
-    return () => {
-      active = false
-    }
+    let mounted = true
+    api.getOpenings().then(items => {
+      if (!mounted) return
+      setIndex(new OpeningIndex(items))
+      const first = items.find(item => item.id === 'french-defense') ?? items[0]
+      if (first) void load(first.id, first.lines.find(l => l.variation === 'Advance Variation')?.id)
+    }).catch(() => { if (mounted) setError('Could not load openings. Check the server and reload.') })
+    return () => { mounted = false; selection.current++ }
   }, [api])
 
   async function start() {
     if (!opening || !line) return
-    const settings: StartRequest = { opening_id: opening.id, line_id: line.id, color, depth }
+    const settings = { opening_id: opening.id, line_id: line.id, color, depth, start_ply: startPly }
     setStarting(true)
-    setError(null)
+    setError('')
     try {
-      onStart(await api.startTraining(settings), settings, { opening: opening.name, line: line.name })
+      onStart(await api.startTraining(settings), settings, {
+        opening: opening.name, line: line.name, prefix: line.uci.slice(0, startPly),
+        group: group && { ...opening, lines: group },
+      })
     } catch (reason) {
-      setError(errorMessage(reason))
-    } finally {
-      setStarting(false)
-    }
+      setError(reason instanceof Error ? reason.message : 'Could not start training.')
+    } finally { setStarting(false) }
   }
 
-  return (
-    <section className="picker">
-      <h2 className="picker__title">Training setup</h2>
-
-      <label className="picker__field">
-        <span className="picker__label">Opening</span>
-        <select
-          className="picker__select"
-          name="opening"
-          value={openingId}
-          onChange={(event) => selectOpening(openings.find((item) => item.id === event.target.value))}
-        >
-          {openings.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name}
-            </option>
-          ))}
+  return <fieldset className="picker" disabled={starting}>
+    <h2 className="picker__title">Training setup</h2>
+    <div className="catalog-search" onBlur={event => {
+      if (!event.currentTarget.contains(event.relatedTarget)) setQuery('')
+    }}>
+      <input type="search" aria-label="Search openings" placeholder="Search by name or moves, e.g. e4 e6"
+        value={query} onChange={event => { setQuery(event.target.value); setLimit(40) }}
+        onKeyDown={event => { if (event.key === 'Escape') setQuery('') }}/>
+      {query.trim() && <div className="results">
+        <small>{matches.length} matching lines</small>
+        {matches.slice(0, limit).map(({ opening, line }) => <button key={opening.id + line.id}
+          onClick={() => load(opening.id, line.id)}>
+          {opening.name} · {line.name}<small>{line.pgn}</small>
+        </button>)}
+        {matches.length > limit && <button onClick={() => setLimit(limit + 40)}>Show more</button>}
+      </div>}
+    </div>
+    <div className="picker-row">
+      <label className="picker__field"><span className="picker__label">Opening</span>
+        <select className="picker__select" value={opening?.id ?? ''} onChange={e => load(e.target.value)}>
+          {!opening && <option disabled value="">{error ? 'Select opening' : 'Loading…'}</option>}
+          {index?.openings.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
         </select>
       </label>
-
-      <label className="picker__field">
-        <span className="picker__label">Line</span>
-        <select
-          className="picker__select"
-          name="line"
-          value={lineId}
-          onChange={(event) => selectLine(opening?.lines.find((item) => item.id === event.target.value))}
-        >
-          {opening?.lines.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name}
-            </option>
-          ))}
+      <label className="picker__field"><span className="picker__label">Variation</span>
+        <select className="picker__select" value={variation} onChange={e => choose(variations.get(e.target.value)![0])}>
+          {Array.from(variations, ([name, items]) =>
+            <option key={name} value={name}>{name} ({items.length})</option>)}
         </select>
       </label>
-
+    </div>
+    {line && <>
+      <div className="picker__field">
+        <div className="picker__label">Line · {lines.length}
+          {lines.length > 1 && <button className="group-link" onClick={() => choose(lines[0], line.variation_ply, lines)}>
+            Practice all
+          </button>}
+        </div>
+        <div ref={tree} className="tree-scroll" key={opening?.id + variation}>
+          <LineTree nodes={branches(lines, line.variation_ply)} selected={line.id} choose={choose}
+            hover={setHover}/>
+        </div>
+        {group && <button className="group-link" onClick={() => choose(line, branch)}>
+          Group selected · {group.length} lines ×
+        </button>}
+      </div>
+      <LinePlayback key={line.id} line={line} hover={hover} show={onPreview} active={active}/>
+    </>}
+    <div className="picker-row">
       <div className="picker__field">
         <span className="picker__label">Your color</span>
-        <div className="picker__colors" role="group" aria-label="Your color">
-          {COLORS.map((item) => (
-            <button
-              key={item.value}
-              type="button"
-              className={item.value === color ? 'picker__color is-active' : 'picker__color'}
-              aria-pressed={item.value === color}
-              onClick={() => selectColor(item.value)}
-            >
-              {item.label}
-            </button>
-          ))}
+        <div className="picker__colors">
+          {(['white','black'] as const).map(c => <button key={c} aria-pressed={color === c}
+            className={color === c ? 'picker__color is-active' : 'picker__color'}
+            onClick={() => { setColor(c); onColorChange(c) }}>{c === 'white' ? 'White' : 'Black'}</button>)}
         </div>
       </div>
-
       <label className="picker__field">
-        <span className="picker__label">
-          Depth <span className="picker__depth-value">{depth}</span>
-        </span>
-        <input
-          className="picker__depth"
-          type="range"
-          name="depth"
-          min={1}
-          max={maxDepth(line)}
-          value={depth}
-          onChange={(event) => setDepth(Number(event.target.value))}
-        />
+        <span className="picker__label">Depth <span className="picker__depth-value">{depth}</span></span>
+        <input className="picker__depth" type="range" min={startPly + 1} max={line?.moves ?? 1}
+          value={depth} onChange={event => setDepth(Number(event.target.value))}/>
       </label>
-
-      <button type="button" className="picker__start" disabled={!line || starting} onClick={start}>
-        Start training
-      </button>
-
-      {error && (
-        <p className="picker__error" role="alert">
-          {error}
-        </p>
-      )}
-    </section>
-  )
+    </div>
+    {line && branch > 0 && <label className="branch-start">
+      <input type="checkbox" checked={fromBranch} onChange={e => {
+        setFromBranch(e.target.checked)
+        if (e.target.checked) setDepth(Math.max(depth, branch + 1))
+      }}/>
+      Start from variation · after {notation(branch - 1, movesOf(line)[branch - 1])}
+    </label>}
+    <button className="picker__start" disabled={!line || starting} onClick={start}>Start training</button>
+    {error && <p className="picker__error" role="alert">{error}</p>}
+  </fieldset>
 }

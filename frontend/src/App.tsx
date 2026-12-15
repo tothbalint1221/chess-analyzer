@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Chess, DEFAULT_POSITION } from 'chess.js'
+import { Chess } from 'chess.js'
 import { BookOpen, Bot, UserRound, SlidersHorizontal } from 'lucide-react'
 import { HttpApiClient, type Color, type StartRequest, type StartResponse } from './api'
 import { Board } from './components/Board'
 import { TrainingPanel, type Training } from './components/TrainingPanel'
+import { LinePreview } from './training/catalog'
+import type { Position } from './components/LinePlayback'
 import { OpeningPicker } from './pages/OpeningPicker'
 import { SettingsPage } from './pages/SettingsPage'
 import { LocalStorageSettingsStore, useSettings } from './settings'
@@ -48,9 +50,11 @@ export function App() {
 
   const selected = training?.settings
   useEffect(() => {
-    if (!completedId || !selected) return
+    if (!training || !completedId || !selected) return
     let active = true
-    api.getOpenings().then(openings => {
+    const group = training.names.group
+    const catalog = group ? Promise.resolve([group]) : api.getOpenings()
+    catalog.then(openings => {
       if (active) setNeighbours(neighbourLines(openings, selected.opening_id, selected.line_id))
     }).catch(() => {
       if (active) setTraining(t => t && { ...t, feedback: 'Could not load adjacent lines.' })
@@ -58,6 +62,7 @@ export function App() {
     return () => { active = false }
   }, [completedId, selected])
   const [flipped, setFlipped] = useState(false)
+  const [position, setPosition] = useState<Position>()
   const [preview, setPreview] = useState<Color>('white')
   const color = training?.settings.color ?? preview
   const orientation = flipped ? (color === 'white' ? 'black' : 'white') : color
@@ -98,8 +103,11 @@ export function App() {
     setBusy(true)
     try {
       const { opening, line } = target
-      const request = { ...training.settings, opening_id: opening.id, line_id: line.id, depth: Math.min(line.moves, 20) }
-      start(await api.startTraining(request), request, { opening: opening.name, line: line.name })
+      const request = { ...training.settings, opening_id: opening.id, line_id: line.id, depth: line.moves,
+        start_ply: training.names.group ? training.settings.start_ply : 0 }
+      const prefix = training.names.prefix?.slice(0, request.start_ply ?? 0)
+      start(await api.startTraining(request), request, { opening: opening.name, line: line.name,
+        group: training.names.group, prefix })
     } catch {
       setTraining({ ...training, feedback: 'Could not load the selected line.' })
     } finally {
@@ -112,16 +120,18 @@ export function App() {
     window.scrollTo(0, 0)
     setFlipped(false)
     setNeighbours({})
-    const initial = { state, settings, names, moves: [] }
+    const path = new LinePreview(names.prefix ?? []).positions
+    const before = path[path.length - 1]
+    const initial = { state, settings, names, moves: path.slice(1).map(p => p.san), lastMove: before.lastMove || undefined }
     if (!first) {
       setTraining(initial)
       return
     }
-    setTraining({ ...initial, state: { ...state, fen: DEFAULT_POSITION, bot_move: null, done: false } })
+    setTraining({ ...initial, state: { ...state, fen: before.fen, bot_move: null, done: false } })
     setReply({
       readyAt: performance.now() + BOT_DELAY_MS,
-      before: DEFAULT_POSITION,
-      final: { ...initial, moves: [new Chess().move(first).san], lastMove: first },
+      before: before.fen,
+      final: { ...initial, moves: [...initial.moves, new Chess(before.fen).move(first).san], lastMove: first },
     })
   }
 
@@ -218,8 +228,8 @@ export function App() {
             settings={settings}
             hint={training?.hint}
             orientation={orientation}
-            fen={training?.state.fen}
-            lastMove={training?.lastMove}
+            fen={training ? training.state.fen : position?.fen}
+            lastMove={training ? training.lastMove : position?.lastMove}
             onMove={training && !training.state.done && !busy ? play : undefined}
           />}
           {player(!flipped)}
@@ -230,7 +240,7 @@ export function App() {
                 neighbours={neighbours} onChangeLine={changeLine}
                 onExit={() => { setPreview('white'); setTraining(undefined); setFlipped(false) }} />
             : <><SlidersHorizontal className="setup-icon" size={20}/>
-                <OpeningPicker api={api} onStart={start} onColorChange={c => { setPreview(c); setFlipped(false) }} /></>}
+                <OpeningPicker active={!preferences} onPreview={setPosition} api={api} onStart={start} onColorChange={c => { setPreview(c); setFlipped(false) }} /></>}
           <div className="tip"><BookOpen size={18}/><span>Each move by White or Black counts as one step.</span></div>
         </aside>
       </div>

@@ -35,10 +35,10 @@ test('playing black waits 450 ms before showing the opening bot move', async () 
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   vi.stubGlobal('scrollTo', vi.fn())
-  const line = { id: 'advance', name: 'Advance', moves: 1 }
+  const line = { id: 'advance', name: 'Advance', moves: 1, variation: 'Advance', pgn: '1. e4', uci: ['e2e4'], variation_ply: 1 }
   const catalog = [{ id: 'french', name: 'French Defense', lines: [line] }]
   const session = { session_id: 'test', fen: new Chess().move('e4').after, bot_move: 'e2e4', done: true }
-  vi.stubGlobal('fetch', async (url: string) => Response.json(url.endsWith('/openings') ? catalog : session))
+  vi.stubGlobal('fetch', async (url: string) => Response.json(url.endsWith('/openings') ? catalog : url.endsWith('/french') ? catalog[0] : session))
   const container = document.createElement('div')
   const root = createRoot(container)
   try {

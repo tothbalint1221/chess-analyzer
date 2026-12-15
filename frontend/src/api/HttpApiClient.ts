@@ -1,5 +1,5 @@
 import type { ApiClient } from './ApiClient'
-import type { MoveResponse, OpeningSummary, StartRequest, StartResponse } from './types'
+import type { HintResponse, MoveResponse, OpeningSummary, StartRequest, StartResponse } from './types'
 
 /** The backend answered with an error status. `detail` is the server's message. */
 export class ApiError extends Error {
@@ -28,6 +28,10 @@ export class HttpApiClient implements ApiClient {
 
   playMove(sessionId: string, move: string): Promise<MoveResponse> {
     return this.request(`/training/${encodeURIComponent(sessionId)}/move`, { move })
+  }
+
+  getHint(sessionId: string): Promise<HintResponse> {
+    return this.request(`/training/${encodeURIComponent(sessionId)}/hint`)
   }
 
   private async request<T>(path: string, body?: unknown): Promise<T> {

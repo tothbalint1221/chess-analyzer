@@ -35,3 +35,7 @@ export interface MoveResponse {
   fen: string
   done: boolean
 }
+
+export interface HintResponse {
+  move: string | null
+}

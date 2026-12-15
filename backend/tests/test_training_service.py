@@ -45,3 +45,12 @@ def test_training_stops_at_the_chosen_depth(service):
 def test_unknown_session_raises(service):
     with pytest.raises(UnknownSessionError):
         service.move("nope", "e2e4")
+
+
+def test_hint_gives_the_next_book_move_and_none_at_the_end(service):
+    start = service.start("french", "winawer", "white", 2)
+    assert service.hint(start.session_id) == "e2e4"
+
+    service.move(start.session_id, "e2e4")
+
+    assert service.hint(start.session_id) is None

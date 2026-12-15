@@ -1,0 +1,44 @@
+export type Theme = 'dark' | 'light' | 'system'
+export type BoardStyleId = 'gray' | 'brown' | 'green' | 'blue' | 'walnut'
+export type PieceSet = 'classic' | 'modern'
+export type Movement = 'jump' | 'slide'
+
+export interface Shortcuts {
+  flip: string
+  restart: string
+  hint: string
+}
+
+export interface Settings {
+  theme: Theme
+  /** Highlight color as #rrggbb. */
+  accent: string
+  boardStyle: BoardStyleId
+  pieces: PieceSet
+  coordinates: boolean
+  highlights: boolean
+  arrows: boolean
+  movement: Movement
+  shortcuts: Shortcuts
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  theme: 'dark',
+  accent: '#d00525',
+  boardStyle: 'gray',
+  pieces: 'classic',
+  coordinates: true,
+  highlights: true,
+  arrows: true,
+  movement: 'jump',
+  shortcuts: { flip: 'f', restart: 'r', hint: 'h' },
+}
+
+/** Every board style in one place. A new style = a new entry here + its [data-board] CSS. */
+export const BOARD_STYLES: { id: BoardStyleId; name: string }[] = [
+  { id: 'gray', name: 'Gray' },
+  { id: 'brown', name: 'Brown' },
+  { id: 'green', name: 'Green' },
+  { id: 'blue', name: 'Blue' },
+  { id: 'walnut', name: 'Walnut' },
+]

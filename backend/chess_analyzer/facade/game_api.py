@@ -17,3 +17,6 @@ class GameApi:
 
     def play_move(self, session_id: str, move: str) -> MoveResult:
         return self._training.move(session_id, move)
+
+    def hint(self, session_id: str) -> str | None:
+        return self._training.hint(session_id)

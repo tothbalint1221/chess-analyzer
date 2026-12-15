@@ -49,6 +49,10 @@ class TrainingService:
         bot_move = self._play_bot_move(session)
         return MoveResult(correct=True, expected=expected, bot_move=bot_move, fen=session.fen, done=session.done)
 
+    def hint(self, session_id: str) -> str | None:
+        """The next book move the user should play, or None when the line is done."""
+        return self._session(session_id).expected_move
+
     def _session(self, session_id: str) -> TrainingSession:
         try:
             return self._sessions[session_id]

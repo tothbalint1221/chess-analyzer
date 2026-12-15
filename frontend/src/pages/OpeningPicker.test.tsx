@@ -23,6 +23,7 @@ function fakeApi(): ApiClient {
     ],
     startTraining: vi.fn(async () => session),
     playMove: vi.fn(),
+    getHint: vi.fn(),
   }
 }
 

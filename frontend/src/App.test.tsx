@@ -2,6 +2,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
 import { App } from './App'
+import { Chess } from 'chess.js'
 
 test('the chosen side survives a trip to settings and back', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -25,6 +26,34 @@ test('the chosen side survives a trip to settings and back', async () => {
     expect(container.querySelector('.board.orientation-black')).toBeTruthy()
   } finally {
     await act(async () => root.unmount())
+    vi.unstubAllGlobals()
+  }
+})
+
+test('playing black waits 450 ms before showing the opening bot move', async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  vi.stubGlobal('scrollTo', vi.fn())
+  const line = { id: 'advance', name: 'Advance', moves: 1 }
+  const catalog = [{ id: 'french', name: 'French Defense', lines: [line] }]
+  const session = { session_id: 'test', fen: new Chess().move('e4').after, bot_move: 'e2e4', done: true }
+  vi.stubGlobal('fetch', async (url: string) => Response.json(url.endsWith('/openings') ? catalog : session))
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<App />))
+    await act(async () => container.querySelectorAll<HTMLButtonElement>('.picker__color')[1].click())
+    await act(async () => container.querySelector<HTMLButtonElement>('.picker__start')!.click())
+    await act(async () => { vi.advanceTimersByTime(449) })
+    expect(container.textContent).toContain('Bot to move')
+    expect(container.textContent).not.toContain('Retry line')
+    await act(async () => { vi.advanceTimersByTime(1) })
+    expect(container.textContent).toContain('e4')
+    expect(container.textContent).toContain('Retry line')
+  } finally {
+    await act(async () => root.unmount())
+    vi.useRealTimers()
     vi.unstubAllGlobals()
   }
 })

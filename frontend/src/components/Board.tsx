@@ -15,7 +15,7 @@ interface BoardProps {
   fen?: string
   orientation: 'white' | 'black'
   lastMove?: string
-  onMove?: (uci: string) => void
+  onMove?: (uci: string, animationEnd: number) => void
 }
 
 export function Board({ settings, hint, fen = DEFAULT_POSITION, orientation, lastMove, onMove }: BoardProps) {
@@ -60,7 +60,16 @@ export function Board({ settings, hint, fen = DEFAULT_POSITION, orientation, las
       movable: {
         color: onMove ? turn : undefined,
         dests,
-        events: { after: (from, to) => onMove?.(from + to) },
+        events: {
+          after: (from, to) => {
+            const animation = ground.current?.state.animation
+            // Dragging finishes at drop. Click-to-move may still be sliding.
+            const end = animation?.current
+              ? animation.current.start + animation.duration
+              : performance.now()
+            onMove?.(from + to, end)
+          },
+        },
       },
     })
   }, [settings, hint, fen, orientation, lastMove, onMove])

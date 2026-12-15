@@ -1,5 +1,8 @@
-import { ArrowLeft, RotateCcw, CircleCheck, Info, Eye, EyeOff, ArrowRight } from 'lucide-react'
+import { ArrowLeft, RotateCcw, CircleCheck, Info, Eye, EyeOff } from 'lucide-react'
 import type { StartRequest, StartResponse } from '../api'
+
+import { FinishControls } from './FinishControls'
+import type { LineRef, NeighbourLines } from '../training'
 
 export interface Training {
   settings: StartRequest
@@ -17,11 +20,13 @@ interface Props {
   busy: boolean
   onRestart: () => void
   onHint: () => void
-  onNext: () => void
+  waiting: boolean
+  neighbours: NeighbourLines
+  onChangeLine: (target: LineRef) => void
   onExit: () => void
 }
 
-export function TrainingPanel({ training, busy, onRestart, onExit, onHint, onNext }: Props) {
+export function TrainingPanel({ training, busy, onRestart, onExit, onHint, waiting, neighbours, onChangeLine }: Props) {
   const { names, state, moves, settings, feedback } = training
   return (
     <section className="training">
@@ -42,16 +47,22 @@ export function TrainingPanel({ training, busy, onRestart, onExit, onHint, onNex
       </div>
       <div role="status" className={feedback ? 'notice warning' : 'notice'}>
         {feedback ? <Info size={19}/> : <CircleCheck size={19}/>}
-        {feedback ?? (state.done ? 'Line complete' : busy ? 'Checking move…' : 'Your turn')}
+        {feedback ?? (state.done ? 'Line complete' : waiting ? 'Bot to move' : busy ? 'Checking move…' : 'Your turn')}
       </div>
-      {state.done
-        ? <button className="primary" onClick={onNext} disabled={busy}>Next line <ArrowRight size={17}/></button>
-        : <button className="primary" onClick={onHint} disabled={busy}>
-            {training.hint ? <><EyeOff size={17}/> Hide move · {training.hintName}</> : <><Eye size={17}/> Show next move</>}
-          </button>}
-      <button className="restart" onClick={onRestart} disabled={busy}>
-        <RotateCcw size={17}/> {state.done ? 'Practice again' : 'Restart line'}
-      </button>
+      {state.done ? (
+        <FinishControls onRetry={onRestart} busy={busy}
+          hasPrevious={!!neighbours.previous} hasNext={!!neighbours.next}
+          onPrevious={() => neighbours.previous && onChangeLine(neighbours.previous)}
+          onNext={() => neighbours.next && onChangeLine(neighbours.next)}
+        />
+      ) : <>
+        <button className="primary" onClick={onHint} disabled={busy}>
+          {training.hint ? <><EyeOff size={17}/> Hide move · {training.hintName}</> : <><Eye size={17}/> Show next move</>}
+        </button>
+        <button className="restart" onClick={onRestart} disabled={busy}>
+          <RotateCcw size={17}/> Restart line
+        </button>
+      </>}
     </section>
   )
 }

@@ -1,13 +1,24 @@
 import { useEffect, useState } from 'react'
-import { Chess } from 'chess.js'
-import { ArrowDownUp, BookOpen, Bot, UserRound, SlidersHorizontal } from 'lucide-react'
+import { Chess, DEFAULT_POSITION } from 'chess.js'
+import { BookOpen, Bot, UserRound, SlidersHorizontal } from 'lucide-react'
 import { HttpApiClient, type Color, type StartRequest, type StartResponse } from './api'
 import { Board } from './components/Board'
 import { TrainingPanel, type Training } from './components/TrainingPanel'
 import { OpeningPicker } from './pages/OpeningPicker'
 import { SettingsPage } from './pages/SettingsPage'
 import { LocalStorageSettingsStore, useSettings } from './settings'
+import { BoardFrame } from './components/BoardFrame'
+import { neighbourLines, type LineRef, type NeighbourLines } from './training'
+import { soundForMove, useSound } from './sound'
 import './style.css'
+
+const BOT_DELAY_MS = 450
+
+interface PendingReply {
+  readyAt: number
+  final: Training
+  before: string
+}
 
 const store = new LocalStorageSettingsStore()
 
@@ -17,7 +28,35 @@ export function App() {
   const { settings, update } = useSettings(store)
   const [preferences, setPreferences] = useState(false)
   const [training, setTraining] = useState<Training>()
-  const [busy, setBusy] = useState(false)
+  const [requesting, setBusy] = useState(false)
+  const [reply, setReply] = useState<PendingReply>()
+  const [neighbours, setNeighbours] = useState<NeighbourLines>({})
+  const sound = useSound(settings.sound)
+  const busy = requesting || !!reply
+  const completedId = training?.state.done ? training.state.session_id : undefined
+
+  useEffect(() => {
+    if (!reply) return
+    const timer = window.setTimeout(() => {
+      const { final, before } = reply
+      setTraining(final)
+      setReply(undefined)
+      sound(final.state.done ? 'success' : soundForMove(before, final.lastMove!))
+    }, Math.max(0, reply.readyAt - performance.now()))
+    return () => window.clearTimeout(timer)
+  }, [reply, sound])
+
+  const selected = training?.settings
+  useEffect(() => {
+    if (!completedId || !selected) return
+    let active = true
+    api.getOpenings().then(openings => {
+      if (active) setNeighbours(neighbourLines(openings, selected.opening_id, selected.line_id))
+    }).catch(() => {
+      if (active) setTraining(t => t && { ...t, feedback: 'Could not load adjacent lines.' })
+    })
+    return () => { active = false }
+  }, [completedId, selected])
   const [flipped, setFlipped] = useState(false)
   const [preview, setPreview] = useState<Color>('white')
   const color = training?.settings.color ?? preview
@@ -54,18 +93,15 @@ export function App() {
     }
   }
 
-  async function nextLine() {
-    if (!training || busy) return
+  async function changeLine(target?: LineRef) {
+    if (!training || busy || !target) return
     setBusy(true)
     try {
-      const opening = (await api.getOpenings()).find(item => item.id === training.settings.opening_id)
-      if (!opening?.lines.length) throw new Error()
-      const current = opening.lines.findIndex(line => line.id === training.settings.line_id)
-      const next = opening.lines[(current + 1) % opening.lines.length]
-      const request = { ...training.settings, line_id: next.id, depth: Math.min(next.moves, 20) }
-      start(await api.startTraining(request), request, { opening: opening.name, line: next.name })
+      const { opening, line } = target
+      const request = { ...training.settings, opening_id: opening.id, line_id: line.id, depth: Math.min(line.moves, 20) }
+      start(await api.startTraining(request), request, { opening: opening.name, line: line.name })
     } catch {
-      setTraining({ ...training, feedback: 'Could not load the next line.' })
+      setTraining({ ...training, feedback: 'Could not load the selected line.' })
     } finally {
       setBusy(false)
     }
@@ -75,11 +111,17 @@ export function App() {
     const first = state.bot_move
     window.scrollTo(0, 0)
     setFlipped(false)
-    setTraining({
-      state, settings,
-      names,
-      moves: first ? [new Chess().move(first).san] : [],
-      lastMove: first ?? undefined,
+    setNeighbours({})
+    const initial = { state, settings, names, moves: [] }
+    if (!first) {
+      setTraining(initial)
+      return
+    }
+    setTraining({ ...initial, state: { ...state, fen: DEFAULT_POSITION, bot_move: null, done: false } })
+    setReply({
+      readyAt: performance.now() + BOT_DELAY_MS,
+      before: DEFAULT_POSITION,
+      final: { ...initial, moves: [new Chess().move(first).san], lastMove: first },
     })
   }
 
@@ -95,22 +137,41 @@ export function App() {
     }
   }
 
-  async function play(move: string) {
+  async function play(move: string, animationEnd: number) {
     if (!training || busy || training.state.done) return
     const { state, moves } = training
+    const board = new Chess(state.fen)
+    const playerMoves = [...moves, board.move(move).san]
+    const afterPlayer: Training = {
+      ...training, moves: playerMoves, feedback: undefined, hint: undefined, hintName: undefined,
+      state: { ...state, fen: board.fen(), bot_move: null }, lastMove: move,
+    }
+
+    // Keep the dropped piece in place while the server checks the move.
+    setTraining(afterPlayer)
     setBusy(true)
     try {
       const result = await api.playMove(state.session_id, move)
-      const board = new Chess(state.fen)
       if (!result.correct) {
-        setTraining({ ...training, feedback: 'Try ' + board.move(result.expected).san + ' instead.' })
+        const expected = new Chess(state.fen).move(result.expected).san
+        setTraining({ ...training, feedback: 'Try ' + expected + ' instead.' })
+        sound('error')
         return
       }
-      const next = [...moves, board.move(move).san]
-      if (result.bot_move) next.push(board.move(result.bot_move).san)
-      setTraining({
-        ...training, moves: next, feedback: undefined, hint: undefined, hintName: undefined,
-        state: { ...state, ...result }, lastMove: result.bot_move ?? move,
+      const final = { ...afterPlayer, state: { ...state, ...result } }
+      if (!result.bot_move) {
+        setTraining(final)
+        sound(result.done ? 'success' : soundForMove(state.fen, move))
+        return
+      }
+      sound(soundForMove(state.fen, move))
+      setReply({
+        readyAt: animationEnd + BOT_DELAY_MS,
+        before: afterPlayer.state.fen,
+        final: {
+          ...final, lastMove: result.bot_move,
+          moves: [...playerMoves, board.move(result.bot_move).san],
+        },
       })
     } catch {
       setTraining({ ...training, feedback: 'Move could not be confirmed. Restart the line.' })
@@ -143,10 +204,15 @@ export function App() {
       {preferences && <SettingsPage settings={settings} update={update} />}
       <div hidden={preferences}>
       <div className="heading"><h1>Opening trainer</h1>
-        <button className="flip" onClick={() => setFlipped(!flipped)}><ArrowDownUp size={16}/> Flip board</button>
       </div>
       <div className="workspace">
-        <div className="table">
+        <BoardFrame
+          active={!!training} busy={busy} done={!!training?.state.done}
+          sound={settings.sound} onSound={() => update({ sound: !settings.sound })}
+          onFlip={() => setFlipped(!flipped)} onHint={toggleHint} onRetry={restart}
+          message={training?.feedback ?? (training?.state.done ? 'Line complete' : reply ? 'Bot to move'
+            : training?.hintName ?? (busy ? 'Checking…' : 'Your turn'))}
+        >
           {player(flipped)}
           {!preferences && <Board
             settings={settings}
@@ -157,10 +223,11 @@ export function App() {
             onMove={training && !training.state.done && !busy ? play : undefined}
           />}
           {player(!flipped)}
-        </div>
+        </BoardFrame>
         <aside>
           {training
-            ? <TrainingPanel training={training} busy={busy} onRestart={restart} onHint={toggleHint} onNext={nextLine}
+            ? <TrainingPanel training={training} busy={busy} onRestart={restart} onHint={toggleHint} waiting={!!reply}
+                neighbours={neighbours} onChangeLine={changeLine}
                 onExit={() => { setPreview('white'); setTraining(undefined); setFlipped(false) }} />
             : <><SlidersHorizontal className="setup-icon" size={20}/>
                 <OpeningPicker api={api} onStart={start} onColorChange={c => { setPreview(c); setFlipped(false) }} /></>}

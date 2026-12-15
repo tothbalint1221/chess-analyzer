@@ -1,0 +1,45 @@
+.profile-name, .setup-title, .setup-title label, .profile-warning, .line-entry, .side-filter, .score-list article, .score-list dl { display: flex; align-items: center; gap: 8px }
+.profile-name { margin-left: auto; font-size: 14px; color: var(--muted) }
+.profile-warning { color: var(--warning); padding: 10px 0; justify-content: space-between }
+.profile-warning button, .side-filter button { padding: 6px 12px; font-size: 14px }
+.setup-title { justify-content: space-between; flex-wrap: wrap }
+.setup-title label, .empty-stars { font-size: 13px; color: var(--muted) }
+.setup-title label { cursor: pointer; gap: 6px }
+.setup-title input { accent-color: var(--accent) }
+.picker button.favorite { background: transparent; padding: 4px; color: var(--muted); border: none; width: 26px; flex: none; justify-content: center }
+.picker button.favorite[aria-pressed=true], .picker button.favorite:hover { color: #f0b836; background: transparent }
+:root[data-theme="light"] .picker button.favorite[aria-pressed=true] { color: #a86500 }
+.line-entry { gap: 2px }
+.line-choice { min-width: 0 }
+.line-choice span { flex: 1; overflow-wrap: anywhere }
+.earned { color: #55b86a; vertical-align: middle; flex-shrink: 0 }
+.stats { padding-bottom: 32px }
+.stats .heading { flex-wrap: wrap; margin-bottom: 22px }
+.totals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px }
+.totals div, .no-results, .score-list { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px }
+.totals div { display: flex; flex-direction: column; justify-content: space-between; font-size: 14px; color: var(--muted) }
+.totals strong { font-size: 30px; color: var(--text); margin-top: 6px }
+.totals div:last-child strong, .no-results svg { color: var(--link) }
+.stats-note, .score-name small, .score-name p, .score-list dt { color: var(--muted); font-size: 13px }
+.stats-note { margin: 14px 0 24px; line-height: 1.6 }
+.no-results { display: grid; gap: 18px; justify-items: center; padding: 48px 12px; text-align: center }
+.score-list h2 { margin-bottom: 16px }
+.score-list article { border-top: 1px solid var(--border); padding: 18px 0; gap: 24px; justify-content: space-between }
+.score-list article:last-child { padding-bottom: 0 }
+.score-name small { display: block; margin: 5px 0 }
+.score-name .earned { margin-left: 6px }
+.score-list dl { margin: 0; text-align: center; gap: 22px }
+.score-list dd { margin: 4px 0 0; font-size: 18px; font-weight: 600 }
+@media (max-width: 840px) {
+  .nav { gap: 16px; flex-wrap: wrap }
+  .totals { grid-template-columns: 1fr 1fr }
+  .score-list article { flex-direction: column; align-items: start; gap: 12px }
+  .score-list dl { gap: 6px; width: 100%; justify-content: space-between; flex-wrap: wrap }
+}
+@media (max-width: 760px) {
+  .nav { gap: 0 10px }
+  .profile-name { font-size: 12px }
+  .nav nav { order: 3; width: 100% }
+  .totals div, .score-list { padding: 12px }
+  .score-list dt { font-size: 11px }
+}

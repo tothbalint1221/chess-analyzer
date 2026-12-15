@@ -8,11 +8,14 @@ import { LinePreview } from './training/catalog'
 import type { Position } from './components/LinePlayback'
 import { OpeningPicker } from './pages/OpeningPicker'
 import { SettingsPage } from './pages/SettingsPage'
-import { LocalStorageSettingsStore, useSettings } from './settings'
+import { LocalStorageSettingsStore } from './settings'
 import { BoardFrame } from './components/BoardFrame'
 import { neighbourLines, type LineRef, type NeighbourLines } from './training'
 import { soundForMove, useSound } from './sound'
+import { useProfile } from './settings/useProfile'
+import { StatsPage } from './pages/StatsPage'
 import './style.css'
+import './profile.css'
 
 const BOT_DELAY_MS = 450
 
@@ -27,15 +30,16 @@ const store = new LocalStorageSettingsStore()
 const api = new HttpApiClient()
 
 export function App() {
-  const { settings, update } = useSettings(store)
-  const [preferences, setPreferences] = useState(false)
+  const [page, setPage] = useState<'trainer' | 'settings' | 'stats'>('trainer')
+  const inTrainer = page === 'trainer'
   const [training, setTraining] = useState<Training>()
   const [requesting, setBusy] = useState(false)
   const [reply, setReply] = useState<PendingReply>()
   const [neighbours, setNeighbours] = useState<NeighbourLines>({})
-  const sound = useSound(settings.sound)
   const busy = requesting || !!reply
   const completedId = training?.state.done ? training.state.session_id : undefined
+  const { settings, update, picker, stats, name, warning, reload } = useProfile(api, store, completedId)
+  const sound = useSound(settings.sound)
 
   useEffect(() => {
     if (!reply) return
@@ -69,7 +73,7 @@ export function App() {
 
   useEffect(() => {
     function handleKey(event: KeyboardEvent) {
-      if (preferences || busy || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return
+      if (!inTrainer || busy || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return
       if (event.target instanceof HTMLElement && event.target.matches('input,select,textarea,[contenteditable]')) return
       const key = event.key.toLowerCase()
       if (key === settings.shortcuts.flip) setFlipped(value => !value)
@@ -206,13 +210,17 @@ export function App() {
       </svg>chess-analyzer
     </div>
       <nav aria-label="Main">
-        <button aria-current={!preferences ? 'page' : undefined} onClick={() => setPreferences(false)}>Opening trainer</button>
-        <button aria-current={preferences ? 'page' : undefined} onClick={() => setPreferences(true)}>Settings</button>
+        <button aria-current={inTrainer ? 'page' : undefined} onClick={() => setPage('trainer')}>Opening trainer</button>
+        <button aria-current={page === 'stats' ? 'page' : undefined} onClick={() => setPage('stats')}>Stats</button>
+        <button aria-current={page === 'settings' ? 'page' : undefined} onClick={() => setPage('settings')}>Settings</button>
       </nav>
+      {name && <span className="profile-name"><UserRound size={16}/>{name}</span>}
     </div></header>
     <main>
-      {preferences && <SettingsPage settings={settings} update={update} />}
-      <div hidden={preferences}>
+      {warning && <div role="alert" className="profile-warning">{warning}<button onClick={reload}>Retry</button></div>}
+      {page === 'stats' && <StatsPage api={api} rows={stats} onTrain={() => setPage('trainer')}/>}
+      {page === 'settings' && <SettingsPage settings={settings} update={update} />}
+      <div hidden={!inTrainer}>
       <div className="heading"><h1>Opening trainer</h1>
       </div>
       <div className="workspace">
@@ -224,7 +232,7 @@ export function App() {
             : training?.hintName ?? (busy ? 'Checking…' : 'Your turn'))}
         >
           {player(flipped)}
-          {!preferences && <Board
+          {inTrainer && <Board
             settings={settings}
             hint={training?.hint}
             orientation={orientation}
@@ -240,7 +248,7 @@ export function App() {
                 neighbours={neighbours} onChangeLine={changeLine}
                 onExit={() => { setPreview('white'); setTraining(undefined); setFlipped(false) }} />
             : <><SlidersHorizontal className="setup-icon" size={20}/>
-                <OpeningPicker active={!preferences} onPreview={setPosition} api={api} onStart={start} onColorChange={c => { setPreview(c); setFlipped(false) }} /></>}
+                <OpeningPicker profile={picker} active={inTrainer} onPreview={setPosition} api={api} onStart={start} onColorChange={c => { setPreview(c); setFlipped(false) }} /></>}
           <div className="tip"><BookOpen size={18}/><span>Each move by White or Black counts as one step.</span></div>
         </aside>
       </div>

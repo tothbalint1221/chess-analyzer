@@ -18,7 +18,7 @@ test('the chosen side survives a trip to settings and back', async () => {
     expect(container.querySelector('.board.orientation-white')).toBeTruthy()
     const black = container.querySelectorAll<HTMLButtonElement>('.picker__color')[1]
     await act(async () => black.click())
-    const [trainer, settings] = container.querySelectorAll<HTMLButtonElement>('nav button')
+    const [trainer, , settings] = container.querySelectorAll<HTMLButtonElement>('nav button')
     await act(async () => settings.click())
     expect(container.querySelector('.preview .board')).toBeTruthy()
     expect(container.querySelector('.table .board')).toBeNull()

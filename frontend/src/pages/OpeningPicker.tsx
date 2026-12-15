@@ -3,6 +3,8 @@ import type { ApiClient, Color, LineDetail, OpeningDetail, OpeningSummary, Start
 import { LinePlayback, type Position } from '../components/LinePlayback'
 import { LineTree } from '../components/LineTree'
 import { branches, movesOf, notation, OpeningIndex } from '../training/catalog'
+import { Favorites, type PickerProfile } from '../training/Favorites'
+import { FavoriteButton } from '../components/FavoriteButton'
 import './picker.css'
 
 export interface TrainingNames {
@@ -13,6 +15,7 @@ export interface TrainingNames {
 }
 
 interface OpeningPickerProps {
+  profile?: PickerProfile
   api: ApiClient
   active: boolean
   onStart: (session: StartResponse, settings: StartRequest, names: TrainingNames) => void
@@ -20,8 +23,11 @@ interface OpeningPickerProps {
   onPreview: (position: Position | undefined) => void
 }
 
-export function OpeningPicker({ api, active, onStart, onColorChange, onPreview }: OpeningPickerProps) {
-  const [index, setIndex] = useState<OpeningIndex>()
+export function OpeningPicker({ profile, api, active, onStart, onColorChange, onPreview }: OpeningPickerProps) {
+  const [catalog, setCatalog] = useState<OpeningSummary[]>()
+  const [onlyStars, setOnlyStars] = useState(false)
+  const filter = onlyStars ? profile?.favorites : undefined
+  const index = useMemo(() => catalog && new OpeningIndex(filter ? filter.filter(catalog) : catalog), [catalog, filter])
   const [opening, setOpening] = useState<OpeningDetail>()
   const [line, setLine] = useState<LineDetail>()
   const [hover, setHover] = useState<LineDetail>()
@@ -35,7 +41,7 @@ export function OpeningPicker({ api, active, onStart, onColorChange, onPreview }
   const tree = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const box = tree.current
-    const row = box?.querySelector<HTMLElement>('[aria-pressed=true]')
+    const row = box?.querySelector<HTMLElement>('.line-choice[aria-pressed=true]')
     if (!box || !row) return
     const top = row.getBoundingClientRect().top - box.getBoundingClientRect().top
     if (top < 0 || top + row.offsetHeight > box.clientHeight) {
@@ -48,12 +54,13 @@ export function OpeningPicker({ api, active, onStart, onColorChange, onPreview }
   const variations = useMemo(() => {
     const groups = new Map<string, LineDetail[]>()
     for (const item of opening?.lines ?? []) {
+      if (filter && opening && !filter.includes(opening.id, item)) continue
       const key = item.variation ?? 'Main line'
       if (!groups.has(key)) groups.set(key, [])
       groups.get(key)!.push(item)
     }
     return groups
-  }, [opening])
+  }, [opening, filter])
   const variation = line?.variation ?? 'Main line'
   const lines = variations.get(variation) ?? []
   const matches = useMemo(() => index?.search(query) ?? [], [query, index])
@@ -81,7 +88,8 @@ export function OpeningPicker({ api, active, onStart, onColorChange, onPreview }
       const detail = await api.getOpening(id)
       if (ticket !== selection.current) return
       setOpening(detail)
-      const target = detail.lines.find(item => item.id === lineId) ?? detail.lines[0]
+      const available = detail.lines.filter(item => !filter || filter.includes(id, item))
+      const target = available.find(item => item.id === lineId) ?? available[0]
       if (target) choose(target)
     } catch {
       if (ticket === selection.current) setError('Could not load lines. Select an opening to try again.')
@@ -92,12 +100,27 @@ export function OpeningPicker({ api, active, onStart, onColorChange, onPreview }
     let mounted = true
     api.getOpenings().then(items => {
       if (!mounted) return
-      setIndex(new OpeningIndex(items))
-      const first = items.find(item => item.id === 'french-defense') ?? items[0]
-      if (first) void load(first.id, first.lines.find(l => l.variation === 'Advance Variation')?.id)
+      setCatalog(items)
     }).catch(() => { if (mounted) setError('Could not load openings. Check the server and reload.') })
     return () => { mounted = false; selection.current++ }
   }, [api])
+
+  useEffect(() => {
+    if (!index) return
+    const items = index.openings
+    const current = items.find(o => o.id === opening?.id)
+    const target = current ?? items.find(o => o.id === 'french-defense') ?? items[0]
+    if (target) {
+      const match = target.lines.find(l => l.id === line?.id) ?? target.lines.find(l => l.variation === 'Advance Variation')
+      void load(target.id, match?.id)
+    } else {
+      selection.current++
+      setOpening(undefined)
+      setLine(undefined)
+      setQuery('')
+      onPreview(undefined)
+    }
+  }, [index])
 
   async function start() {
     if (!opening || !line) return
@@ -115,7 +138,12 @@ export function OpeningPicker({ api, active, onStart, onColorChange, onPreview }
   }
 
   return <fieldset className="picker" disabled={starting}>
-    <h2 className="picker__title">Training setup</h2>
+    <div className="setup-title"><h2 className="picker__title">Training setup</h2>
+      {profile && <label><input type="checkbox" checked={onlyStars}
+        onChange={event => setOnlyStars(event.target.checked)}/> Favorites only</label>}
+    </div>
+    {filter && !index?.openings.length && <p className="empty-stars">No favorites yet. Turn off the filter and select a star.</p>}
+    {(!filter || !!index?.openings.length) && <>
     <div className="catalog-search" onBlur={event => {
       if (!event.currentTarget.contains(event.relatedTarget)) setQuery('')
     }}>
@@ -132,18 +160,22 @@ export function OpeningPicker({ api, active, onStart, onColorChange, onPreview }
       </div>}
     </div>
     <div className="picker-row">
-      <label className="picker__field"><span className="picker__label">Opening</span>
-        <select className="picker__select" value={opening?.id ?? ''} onChange={e => load(e.target.value)}>
+      <div className="picker__field"><div className="picker__label"><label htmlFor="opening">Opening</label>
+        {profile && opening && <FavoriteButton profile={profile} item={Favorites.opening(opening.id)} label="opening"/>}
+      </div>
+        <select id="opening" className="picker__select" value={opening?.id ?? ''} onChange={e => load(e.target.value)}>
           {!opening && <option disabled value="">{error ? 'Select opening' : 'Loading…'}</option>}
           {index?.openings.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
         </select>
-      </label>
-      <label className="picker__field"><span className="picker__label">Variation</span>
-        <select className="picker__select" value={variation} onChange={e => choose(variations.get(e.target.value)![0])}>
+      </div>
+      <div className="picker__field"><div className="picker__label"><label htmlFor="variation">Variation</label>
+        {profile && opening && <FavoriteButton profile={profile} item={Favorites.variation(opening.id, variation)} label="variation"/>}
+      </div>
+        <select id="variation" className="picker__select" value={variation} onChange={e => choose(variations.get(e.target.value)![0])}>
           {Array.from(variations, ([name, items]) =>
             <option key={name} value={name}>{name} ({items.length})</option>)}
         </select>
-      </label>
+      </div>
     </div>
     {line && <>
       <div className="picker__field">
@@ -154,7 +186,7 @@ export function OpeningPicker({ api, active, onStart, onColorChange, onPreview }
         </div>
         <div ref={tree} className="tree-scroll" key={opening?.id + variation}>
           <LineTree nodes={branches(lines, line.variation_ply)} selected={line.id} choose={choose}
-            hover={setHover}/>
+            hover={setHover} profile={profile} openingId={opening!.id} color={color}/>
         </div>
         {group && <button className="group-link" onClick={() => choose(line, branch)}>
           Group selected · {group.length} lines ×
@@ -185,6 +217,7 @@ export function OpeningPicker({ api, active, onStart, onColorChange, onPreview }
       Start from variation · after {notation(branch - 1, movesOf(line)[branch - 1])}
     </label>}
     <button className="picker__start" disabled={!line || starting} onClick={start}>Start training</button>
+    </>}
     {error && <p className="picker__error" role="alert">{error}</p>}
   </fieldset>
 }

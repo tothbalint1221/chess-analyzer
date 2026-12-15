@@ -1,13 +1,16 @@
-from chess_analyzer.domain import MoveResult, Opening
-from chess_analyzer.services import OpeningService, TrainingService, TrainingStart
+from typing import Any
+
+from chess_analyzer.domain import LineStats, MoveResult, Opening
+from chess_analyzer.services import OpeningService, Profile, ProfileService, TrainingService, TrainingStart
 
 
 class GameApi:
     """The only thing the API layer calls. No logic here: every method hands off to a service."""
 
-    def __init__(self, openings: OpeningService, training: TrainingService) -> None:
+    def __init__(self, openings: OpeningService, training: TrainingService, profile: ProfileService) -> None:
         self._openings = openings
         self._training = training
+        self._profile = profile
 
     def openings(self) -> list[Opening]:
         return self._openings.all()
@@ -23,3 +26,18 @@ class GameApi:
 
     def hint(self, session_id: str) -> str | None:
         return self._training.hint(session_id)
+
+    def profile(self) -> Profile:
+        return self._profile.profile()
+
+    def save_settings(self, settings: dict[str, Any]) -> dict[str, Any]:
+        return self._profile.save_settings(settings)
+
+    def add_favorite(self, key: str) -> None:
+        self._profile.add_favorite(key)
+
+    def remove_favorite(self, key: str) -> None:
+        self._profile.remove_favorite(key)
+
+    def stats(self) -> list[LineStats]:
+        return self._profile.stats()

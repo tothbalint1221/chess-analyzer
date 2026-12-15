@@ -1,17 +1,25 @@
-from fastapi import FastAPI, Request
+from dataclasses import asdict
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from chess_analyzer.api.models import (
     HintResponse,
+    LineStatsResponse,
     LineDetail,
     LineSummary,
     MoveRequest,
     MoveResponse,
     OpeningDetail,
     OpeningSummary,
+    ProfileResponse,
     StartRequest,
     StartResponse,
+    StatsResponse,
 )
 from chess_analyzer.domain import UnknownLineError
 from chess_analyzer.facade import create_game_api
@@ -88,3 +96,38 @@ async def hint(session_id: str) -> HintResponse:
 @app.post("/api/training/{session_id}/move", response_model=MoveResponse)
 async def play_move(session_id: str, body: MoveRequest):
     return game.play_move(session_id, body.move)
+
+
+@app.get("/api/profile")
+async def profile() -> ProfileResponse:
+    return ProfileResponse(**asdict(game.profile()))
+
+
+@app.put("/api/profile/settings")
+async def save_settings(settings: dict[str, Any]) -> dict[str, Any]:
+    return game.save_settings(settings)
+
+
+@app.put("/api/profile/favorites/{key:path}", status_code=204)
+async def add_favorite(key: str) -> Response:
+    game.add_favorite(key)
+    return Response(status_code=204)
+
+
+@app.delete("/api/profile/favorites/{key:path}", status_code=204)
+async def remove_favorite(key: str) -> Response:
+    game.remove_favorite(key)
+    return Response(status_code=204)
+
+
+@app.get("/api/stats")
+async def stats() -> StatsResponse:
+    return StatsResponse(
+        lines=[LineStatsResponse(**asdict(line), checked=line.checked) for line in game.stats()]
+    )
+
+
+# The Docker image puts the frontend build next to the package; plain uvicorn has none and skips this.
+STATIC_DIR = Path(__file__).resolve().parents[2] / "static"
+if STATIC_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="frontend")

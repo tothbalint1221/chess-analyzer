@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local profile of the app (settings, favorites, results) when it runs without a database
+backend/.local/

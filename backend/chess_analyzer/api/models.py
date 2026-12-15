@@ -1,3 +1,6 @@
+from datetime import datetime
+from typing import Any
+
 from pydantic import BaseModel, StrictInt
 
 
@@ -55,3 +58,27 @@ class StartResponse(TrainingState):
 class MoveResponse(TrainingState):
     correct: bool
     expected: str
+
+
+class ProfileResponse(BaseModel):
+    id: str
+    name: str
+    settings: dict[str, Any] | None
+    favorites: list[str]
+
+
+class LineStatsResponse(BaseModel):
+    opening_id: str
+    line_id: str
+    color: str
+    attempts: int
+    clean: int
+    streak: int
+    best_streak: int
+    checked: bool
+    practice: int
+    last_played: datetime
+
+
+class StatsResponse(BaseModel):
+    lines: list[LineStatsResponse]

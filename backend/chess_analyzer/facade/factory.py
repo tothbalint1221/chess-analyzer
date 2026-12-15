@@ -1,10 +1,31 @@
+import os
+from pathlib import Path
+
 from chess_analyzer.facade.game_api import GameApi
 from chess_analyzer.openings import LichessTsvOpeningRepository
-from chess_analyzer.services import OpeningService, TrainingService
+from chess_analyzer.services import OpeningService, ProfileService, TrainingService
+from chess_analyzer.storage import JsonFileProfileStore, ProfileStore
 from chess_analyzer.training import BookBot
 
 
-def create_game_api() -> GameApi:
-    """Builds the GameApi with today's parts. A new part (PostgreSQL, explorer bot, ...) is a change here only."""
+def create_profile_store() -> ProfileStore:
+    """PostgreSQL when DATABASE_URL is set (Docker), otherwise a local JSON file (plain uvicorn).
+    PROFILE_FILE moves the JSON file, e.g. for tests."""
+    url = os.environ.get("DATABASE_URL")
+    if url:
+        from chess_analyzer.storage.postgres_store import PostgresProfileStore  # needs psycopg only here
+
+        return PostgresProfileStore(url)
+    path = os.environ.get("PROFILE_FILE")
+    return JsonFileProfileStore(Path(path)) if path else JsonFileProfileStore()
+
+
+def create_game_api(store: ProfileStore | None = None) -> GameApi:
+    """Builds the GameApi with today's parts. A new part (explorer bot, accounts, ...) is a change here only."""
     repository = LichessTsvOpeningRepository()
-    return GameApi(OpeningService(repository), TrainingService(repository, BookBot()))
+    store = store or create_profile_store()
+    return GameApi(
+        OpeningService(repository),
+        TrainingService(repository, BookBot(), store),
+        ProfileService(store),
+    )

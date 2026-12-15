@@ -1,0 +1,76 @@
+from pathlib import Path
+from typing import Any
+
+import psycopg
+from psycopg.types.json import Jsonb
+
+from chess_analyzer.domain import TrainingResult
+from chess_analyzer.storage.profile_store import LOCAL_PROFILE, ProfileStore
+
+MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
+
+
+def migrate(connection: psycopg.Connection) -> None:
+    """Runs the numbered .sql files that have not run yet, each in its own transaction."""
+    with connection.transaction():
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS schema_migrations (version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())"
+        )
+    done = {row[0] for row in connection.execute("SELECT version FROM schema_migrations")}
+    for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
+        if path.stem in done:
+            continue
+        with connection.transaction():
+            connection.execute(path.read_text(encoding="utf-8"))
+            connection.execute("INSERT INTO schema_migrations (version) VALUES (%s)", (path.stem,))
+
+
+class PostgresProfileStore(ProfileStore):
+    """The profile in PostgreSQL. Every row carries profile_id, so more profiles can come later."""
+
+    def __init__(self, url: str, profile_id: str = LOCAL_PROFILE) -> None:
+        self._profile = profile_id
+        self._connection = psycopg.connect(url, autocommit=True)
+        migrate(self._connection)
+        self._connection.execute(
+            "INSERT INTO profiles (id, name) VALUES (%s, %s) ON CONFLICT (id) DO NOTHING",
+            (profile_id, "Local profile"),
+        )
+
+    def settings(self) -> dict[str, Any] | None:
+        row = self._connection.execute("SELECT settings FROM profiles WHERE id = %s", (self._profile,)).fetchone()
+        return row[0] if row else None
+
+    def save_settings(self, settings: dict[str, Any]) -> None:
+        self._connection.execute("UPDATE profiles SET settings = %s WHERE id = %s", (Jsonb(settings), self._profile))
+
+    def favorites(self) -> list[str]:
+        rows = self._connection.execute(
+            "SELECT key FROM favorites WHERE profile_id = %s ORDER BY created_at, key", (self._profile,)
+        )
+        return [row[0] for row in rows]
+
+    def add_favorite(self, key: str) -> None:
+        self._connection.execute(
+            "INSERT INTO favorites (profile_id, key) VALUES (%s, %s) ON CONFLICT DO NOTHING", (self._profile, key)
+        )
+
+    def remove_favorite(self, key: str) -> None:
+        self._connection.execute("DELETE FROM favorites WHERE profile_id = %s AND key = %s", (self._profile, key))
+
+    def add_result(self, result: TrainingResult) -> None:
+        self._connection.execute(
+            """INSERT INTO training_results
+               (profile_id, opening_id, line_id, color, start_ply, depth, full_line, mistakes, hints, finished_at)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+            (self._profile, result.opening_id, result.line_id, result.color, result.start_ply, result.depth,
+             result.full, result.mistakes, result.hints, result.finished_at),
+        )
+
+    def results(self) -> list[TrainingResult]:
+        rows = self._connection.execute(
+            """SELECT opening_id, line_id, color, start_ply, depth, full_line, mistakes, hints, finished_at
+               FROM training_results WHERE profile_id = %s ORDER BY finished_at""",
+            (self._profile,),
+        )
+        return [TrainingResult(*row) for row in rows]

@@ -4,6 +4,8 @@ export { LocalStorageSettingsStore, type SettingsStore } from './SettingsStore'
 export {
   BOARD_STYLES,
   DEFAULT_SETTINGS,
+  ENGINE_LIMITS,
+  type EngineSettings,
   type BoardStyleId,
   type Movement,
   type PieceSet,

@@ -1,0 +1,50 @@
+.analysis { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 22px; align-items: start; width: var(--size); margin: 0 auto }
+.analysis__board { display: flex; gap: 10px; align-items: stretch }
+.analysis__ground { flex: 1; min-width: 0; max-width: min(calc(var(--size) - 390px), 88dvh) }
+
+.eval-bar { position: relative; width: 26px; flex: none; border-radius: 6px; overflow: hidden; background: #2b2b2b; display: flex; flex-direction: column-reverse }
+.eval-bar--flipped { flex-direction: column }
+.eval-bar__white { background: #f2f2f2; transition: height .35s ease }
+.eval-bar__score { position: absolute; left: 0; right: 0; top: 4px; font: 700 10px/1 'Segoe UI', sans-serif; text-align: center; color: #f2f2f2 }
+.eval-bar__score--white { top: auto; bottom: 4px; color: #2b2b2b }
+.eval-bar--flipped .eval-bar__score { top: auto; bottom: 4px }
+.eval-bar--flipped .eval-bar__score--white { top: 4px; bottom: auto }
+
+.analysis__panel { display: flex; flex-direction: column; gap: 16px; max-height: 88dvh; padding: 18px }
+.analysis__opening { display: flex; flex-direction: column; gap: 10px }
+.analysis__opening h1 { font-size: 20px; margin: 0 }
+.analysis__opening p { margin: 4px 0 0; color: var(--muted); font-size: 14px }
+.analysis__train { align-self: flex-start; display: inline-flex; gap: 7px; align-items: center; padding: 8px 13px; border: 0; border-radius: 7px; background: var(--accent); color: white; font-weight: 600 }
+
+.engine-lines { display: flex; flex-direction: column; gap: 4px }
+.engine-lines__status { margin: 0 0 2px; color: var(--muted); font-size: 13px }
+.engine-line { display: flex; gap: 8px; padding: 6px 8px; border: 0; border-radius: 6px; background: var(--button); color: var(--text); text-align: left; font-size: 13px; line-height: 1.35 }
+.engine-line:hover { outline: 1px solid var(--accent) }
+.engine-line b { flex: none; min-width: 46px }
+.engine-line span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+
+.move-list { display: flex; flex-wrap: wrap; gap: 2px 4px; align-content: flex-start; list-style: none; margin: 0; padding: 0; min-height: 60px; overflow-y: auto; font-size: 14px }
+.move-list li { display: inline-flex; align-items: center; gap: 2px }
+.move-list__number { color: var(--muted); margin-left: 4px }
+.move { padding: 3px 6px; border: 0; border-radius: 5px; background: transparent; color: var(--text) }
+.move:hover { background: var(--button) }
+.move[aria-current="true"] { background: var(--accent); color: white }
+.move-list__alternatives { color: var(--muted); font-size: 12px }
+.move--alternative { color: var(--muted); padding: 2px 4px }
+
+.analysis__controls { display: flex; gap: 6px; justify-content: space-between; margin-top: auto }
+.analysis__controls button { flex: 1; display: grid; place-items: center; padding: 8px; border: 0; border-radius: 7px; background: var(--button); color: var(--text) }
+.analysis__controls button:disabled { opacity: .4 }
+
+@media (max-width: 980px) {
+  .analysis { grid-template-columns: 1fr }
+  .analysis__ground { max-width: none }
+  .analysis__panel { max-height: none }
+}
+
+/* Settings → Analysis: the shared .setting-row rule draws inputs as switches; these two are sliders. */
+.engine-options .setting-row input[type="range"] { appearance: auto; background: none; width: 150px; padding: 0; accent-color: var(--accent) }
+.engine-options .setting-row input[type="range"]::after { display: none }
+.engine-options .setting-row output { margin-left: auto; min-width: 22px; text-align: right; font-weight: 600 }
+.engine-options .setting-row input:disabled { opacity: .45; cursor: default }
+.engine-options > p { color: var(--muted); font-size: 13px; margin: 12px 0 0 }

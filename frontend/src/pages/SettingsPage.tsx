@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Check, Moon, Sun, Monitor, RotateCcw } from 'lucide-react'
-import { BOARD_STYLES, DEFAULT_SETTINGS, type Settings } from '../settings'
+import { BOARD_STYLES, DEFAULT_SETTINGS, ENGINE_LIMITS, type EngineSettings, type Settings } from '../settings'
 import { Board } from '../components/Board'
+import './analysis.css'
 
 const accents = [
   ['Red', DEFAULT_SETTINGS.accent], ['Blue', '#2563d6'], ['Teal', '#087f76'],
@@ -10,6 +11,7 @@ const accents = [
 const themes = { dark: Moon, light: Sun, system: Monitor }
 const actions = { flip: 'Flip board', restart: 'Restart line', hint: 'Show or hide next move' }
 const switches = { coordinates: 'Board coordinates', highlights: 'Move highlights', arrows: 'Hint arrows' }
+const engineSwitches = { enabled: 'Stockfish', showLines: 'Engine lines', evalBar: 'Evaluation bar', bestMoveArrow: 'Best move arrow' }
 
 interface Props {
   settings: Settings
@@ -19,6 +21,8 @@ interface Props {
 export function SettingsPage({ settings, update }: Props) {
   const [binding, setBinding] = useState<keyof typeof actions>()
   const [warning, setWarning] = useState('')
+  const engine = settings.engine
+  const setEngine = (patch: Partial<EngineSettings>) => update({ engine: { ...engine, ...patch } })
   return <section className="settings-page">
     <h1>Settings</h1>
     <p>Saved in your browser. Changes apply right away.</p>
@@ -70,6 +74,21 @@ export function SettingsPage({ settings, update }: Props) {
                 }}>{binding === action ? 'Press key' : settings.shortcuts[action].toUpperCase()}</button>
             </div>)}
           {warning && <p role="alert">{warning}</p>}
+        </section>
+        <section className="card engine-options">
+          <h2>Analysis</h2>
+          {(Object.keys(engineSwitches) as Array<keyof typeof engineSwitches>).map(key =>
+            <label className="setting-row" key={key}>{engineSwitches[key]}
+              <input type="checkbox" role="switch" checked={engine[key]}
+                disabled={key !== 'enabled' && !engine.enabled}
+                onChange={event => setEngine({ [key]: event.target.checked })} />
+            </label>)}
+          {(['lines', 'depth'] as const).map(key =>
+            <label className="setting-row" key={key}>{key === 'lines' ? 'Lines' : 'Depth'} <output>{engine[key]}</output>
+              <input type="range" min={ENGINE_LIMITS[key][0]} max={ENGINE_LIMITS[key][1]} value={engine[key]}
+                disabled={!engine.enabled} onChange={event => setEngine({ [key]: Number(event.target.value) })} />
+            </label>)}
+          <p>Keys on the analysis board: ← → step, ↑ start, ↓ last move, B back to before the engine line.</p>
         </section>
       </div>
       <section className="card board-options">

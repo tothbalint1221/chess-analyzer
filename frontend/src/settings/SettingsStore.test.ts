@@ -42,3 +42,10 @@ test('an old or partly wrong save keeps the good values and fills the rest', () 
   expect(settings.boardStyle).toBe(DEFAULT_SETTINGS.boardStyle)
   expect(settings.shortcuts).toEqual({ ...DEFAULT_SETTINGS.shortcuts, flip: 'x' })
 })
+
+test('an old save without engine settings gets the defaults, wrong engine values are fixed', async () => {
+  const { normalizeSettings, DEFAULT_SETTINGS } = await import('./index')
+  expect(normalizeSettings({ theme: 'light' }).engine).toEqual(DEFAULT_SETTINGS.engine)
+  expect(normalizeSettings({ engine: { lines: 9, depth: 20, evalBar: false } }).engine)
+    .toEqual({ ...DEFAULT_SETTINGS.engine, depth: 20, evalBar: false })
+})

@@ -82,3 +82,43 @@ export interface LineStats {
 export interface StatsResponse {
   lines: LineStats[]
 }
+
+export interface RecognizedOpening {
+  opening_id: string
+  opening_name: string
+  line_id: string
+  line_name: string
+  /** The ply of the named position along the moves. */
+  ply: number
+}
+
+export interface OpeningRecognition {
+  opening: RecognizedOpening | null
+}
+
+export interface EngineStatus {
+  available: boolean
+  name: string | null
+}
+
+export interface EvaluateRequest {
+  fen: string
+  /** 1–5 */
+  lines: number
+  /** 1–30 */
+  depth: number
+}
+
+/** White's point of view: centipawns, or moves to mate (negative: Black mates). One of them is null. */
+export interface EngineLine {
+  score_cp: number | null
+  mate: number | null
+  moves: string[]
+}
+
+export interface Evaluation {
+  fen: string
+  depth: number
+  /** Best first. Empty when the game is over. */
+  lines: EngineLine[]
+}

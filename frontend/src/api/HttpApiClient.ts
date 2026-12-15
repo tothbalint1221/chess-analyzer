@@ -1,10 +1,15 @@
+import type { AnalysisApiClient } from './AnalysisApiClient'
 import type { ApiClient } from './ApiClient'
 import type { ProfileApiClient } from './ProfileApiClient'
 import type {
+  EngineStatus,
+  EvaluateRequest,
+  Evaluation,
   FavoriteKey,
   HintResponse,
   MoveResponse,
   OpeningDetail,
+  OpeningRecognition,
   OpeningSummary,
   ProfileResponse,
   StartRequest,
@@ -23,7 +28,7 @@ export class ApiError extends Error {
   }
 }
 
-export class HttpApiClient implements ApiClient, ProfileApiClient {
+export class HttpApiClient implements ApiClient, ProfileApiClient, AnalysisApiClient {
   constructor(
     private readonly baseUrl = '/api',
     private readonly fetchFn: typeof fetch = (...args) => fetch(...args),
@@ -67,6 +72,18 @@ export class HttpApiClient implements ApiClient, ProfileApiClient {
 
   getStats(): Promise<StatsResponse> {
     return this.request('/stats')
+  }
+
+  recognizeOpening(moves: string[]): Promise<OpeningRecognition> {
+    return this.request('/analysis/opening', { moves })
+  }
+
+  getEngine(): Promise<EngineStatus> {
+    return this.request('/analysis/engine')
+  }
+
+  evaluate(request: EvaluateRequest): Promise<Evaluation> {
+    return this.request('/analysis/evaluate', request)
   }
 
   /** GET without a body, POST with one, unless `method` says otherwise. */

@@ -9,6 +9,21 @@ export interface Shortcuts {
   hint: string
 }
 
+export interface EngineSettings {
+  /** Analyse with Stockfish on the analysis page. */
+  enabled: boolean
+  /** Continuations shown, 1–5. */
+  lines: number
+  /** Search depth, 5–30. */
+  depth: number
+  showLines: boolean
+  /** The numeric bar left of the board. Alone it needs only a light analysis (1 line, depth ≤ 8). */
+  evalBar: boolean
+  bestMoveArrow: boolean
+}
+
+export const ENGINE_LIMITS = { lines: [1, 5], depth: [5, 30] } as const
+
 export interface Settings {
   theme: Theme
   /** Highlight color as #rrggbb. */
@@ -22,6 +37,7 @@ export interface Settings {
   /** Play sound cues. The speaker button mutes all of them at once. */
   sound: boolean
   shortcuts: Shortcuts
+  engine: EngineSettings
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -35,6 +51,7 @@ export const DEFAULT_SETTINGS: Settings = {
   movement: 'jump',
   sound: true,
   shortcuts: { flip: 'f', restart: 'r', hint: 'h' },
+  engine: { enabled: true, lines: 3, depth: 10, showLines: true, evalBar: true, bestMoveArrow: false },
 }
 
 /** Every board style in one place. A new style = a new entry here + its [data-board] CSS. */

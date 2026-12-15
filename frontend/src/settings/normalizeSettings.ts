@@ -1,4 +1,4 @@
-import { BOARD_STYLES, DEFAULT_SETTINGS, type Settings, type Shortcuts } from './types'
+import { BOARD_STYLES, DEFAULT_SETTINGS, ENGINE_LIMITS, type EngineSettings, type Settings, type Shortcuts } from './types'
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i
 
@@ -20,6 +20,23 @@ function shortcuts(value: unknown): Shortcuts {
   return result
 }
 
+function whole(value: unknown, [min, max]: readonly [number, number], fallback: number): number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max ? value : fallback
+}
+
+function engine(value: unknown): EngineSettings {
+  const saved = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
+  const d = DEFAULT_SETTINGS.engine
+  return {
+    enabled: bool(saved.enabled, d.enabled),
+    lines: whole(saved.lines, ENGINE_LIMITS.lines, d.lines),
+    depth: whole(saved.depth, ENGINE_LIMITS.depth, d.depth),
+    showLines: bool(saved.showLines, d.showLines),
+    evalBar: bool(saved.evalBar, d.evalBar),
+    bestMoveArrow: bool(saved.bestMoveArrow, d.bestMoveArrow),
+  }
+}
+
 /** Turns anything (an old save, a broken save, nothing) into valid Settings.
  *  Missing or wrong values fall back to the defaults, one by one. */
 export function normalizeSettings(value: unknown): Settings {
@@ -36,5 +53,6 @@ export function normalizeSettings(value: unknown): Settings {
     movement: oneOf(saved.movement, ['jump', 'slide'] as const, d.movement),
     sound: bool(saved.sound, d.sound),
     shortcuts: shortcuts(saved.shortcuts),
+    engine: engine(saved.engine),
   }
 }

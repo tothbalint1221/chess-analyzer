@@ -1,0 +1,22 @@
+{
+  "id": "french",
+  "name": "French Defense",
+  "source": "lichess chess-openings (CC0), C01/C02/C15",
+  "lines": [
+    {
+      "id": "advance",
+      "name": "Advance Variation",
+      "moves": ["e2e4", "e7e6", "d2d4", "d7d5", "e4e5", "c7c5", "c2c3", "b8c6"]
+    },
+    {
+      "id": "exchange",
+      "name": "Exchange Variation",
+      "moves": ["e2e4", "e7e6", "d2d4", "d7d5", "e4d5", "e6d5", "g1f3"]
+    },
+    {
+      "id": "winawer",
+      "name": "Winawer Variation",
+      "moves": ["e2e4", "e7e6", "d2d4", "d7d5", "b1c3", "f8b4"]
+    }
+  ]
+}

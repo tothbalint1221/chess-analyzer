@@ -24,6 +24,10 @@ class MoveRequest(BaseModel):
     move: str
 
 
+class HintResponse(BaseModel):
+    move: str | None
+
+
 class TrainingState(BaseModel):
     fen: str
     bot_move: str | None

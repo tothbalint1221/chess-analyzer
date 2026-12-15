@@ -2,6 +2,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from chess_analyzer.api.models import (
+    HintResponse,
     LineSummary,
     MoveRequest,
     MoveResponse,
@@ -49,6 +50,11 @@ async def openings() -> list[OpeningSummary]:
 @app.post("/api/training", response_model=StartResponse)
 async def start_training(body: StartRequest):
     return game.start_training(body.opening_id, body.line_id, body.color, body.depth)
+
+
+@app.get("/api/training/{session_id}/hint")
+async def hint(session_id: str) -> HintResponse:
+    return HintResponse(move=game.hint(session_id))
 
 
 @app.post("/api/training/{session_id}/move", response_model=MoveResponse)

@@ -17,7 +17,9 @@ def test_openings_show_counts_instead_of_revealing_the_moves():
 def test_training_allows_retry_and_stops_after_bot_reply():
     start = client.post("/api/training", json=START).json()
     assert start["bot_move"] == "e2e4" and not start["done"]
-    path = f"/api/training/{start['session_id']}/move"
+    session = f"/api/training/{start['session_id']}"
+    assert client.get(f"{session}/hint").json() == {"move": "e7e6"}
+    path = f"{session}/move"
     assert client.post(path, json={"move": "c7c5"}).json() == {
         "correct": False,
         "expected": "e7e6",
@@ -29,6 +31,7 @@ def test_training_allows_retry_and_stops_after_bot_reply():
     assert result["correct"] and result["done"]
     assert result["bot_move"] == "d2d4"
     assert result["fen"] != start["fen"]
+    assert client.get(f"{session}/hint").json() == {"move": None}
     assert client.post(path, json={"move": "d7d5"}).status_code == 400
 
 

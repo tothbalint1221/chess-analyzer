@@ -1,0 +1,69 @@
+import { useLayoutEffect, useRef } from 'react'
+import { Chessground } from '@lichess-org/chessground'
+import type { Key } from '@lichess-org/chessground/types'
+import { Chess, DEFAULT_POSITION } from 'chess.js'
+import '@lichess-org/chessground/assets/chessground.base.css'
+import '@lichess-org/chessground/assets/chessground.brown.css'
+import '@lichess-org/chessground/assets/chessground.cburnett.css'
+
+import type { Settings } from '../settings'
+import { classicPieces } from './classicPieces'
+
+interface BoardProps {
+  settings: Settings
+  hint?: string
+  fen?: string
+  orientation: 'white' | 'black'
+  lastMove?: string
+  onMove?: (uci: string) => void
+}
+
+export function Board({ settings, hint, fen = DEFAULT_POSITION, orientation, lastMove, onMove }: BoardProps) {
+  const element = useRef<HTMLDivElement>(null)
+  const ground = useRef<ReturnType<typeof Chessground> | null>(null)
+
+  useLayoutEffect(() => {
+    const board = Chessground(element.current!, {
+      drawable: { enabled: false },
+      premovable: { enabled: false },
+      movable: { free: false },
+    })
+    board.state.drawable.brushes.hint = {
+      key: 'hint', color: settings.accent, opacity: 0.88, lineWidth: 10,
+    }
+    ground.current = board
+    return () => board.destroy()
+  }, [settings.accent])
+
+  useLayoutEffect(() => {
+    const position = new Chess(fen)
+    const turn = position.turn() === 'w' ? 'white' : 'black'
+    const dests = new Map<Key, Key[]>()
+    if (onMove) {
+      for (const { from, to } of position.moves({ verbose: true })) {
+        dests.set(from, [...(dests.get(from) ?? []), to])
+      }
+    }
+    ground.current!.set({
+      fen,
+      animation: { enabled: settings.movement === 'slide', duration: 220 },
+      highlight: { lastMove: settings.highlights, check: settings.highlights },
+      drawable: {
+        autoShapes: hint && settings.arrows ? [{
+          orig: hint.slice(0, 2) as Key, dest: hint.slice(2, 4) as Key, brush: 'hint',
+        }] : [],
+      },
+      orientation,
+      turnColor: turn,
+      check: position.inCheck(),
+      lastMove: lastMove ? [lastMove.slice(0, 2) as Key, lastMove.slice(2, 4) as Key] : undefined,
+      movable: {
+        color: onMove ? turn : undefined,
+        dests,
+        events: { after: (from, to) => onMove?.(from + to) },
+      },
+    })
+  }, [settings, hint, fen, orientation, lastMove, onMove])
+
+  return <div ref={element} style={classicPieces} className="board" data-coordinates={settings.coordinates} aria-label="Chessboard" />
+}

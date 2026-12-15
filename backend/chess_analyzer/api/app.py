@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -7,7 +8,12 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from chess_analyzer.analysis import AnalysisSupersededError, EngineUnavailableError
 from chess_analyzer.api.models import (
+    EngineLineResponse,
+    EngineResponse,
+    EvaluateRequest,
+    EvaluationResponse,
     HintResponse,
     LineStatsResponse,
     LineDetail,
@@ -15,8 +21,11 @@ from chess_analyzer.api.models import (
     MoveRequest,
     MoveResponse,
     OpeningDetail,
+    OpeningRequest,
+    OpeningResponse,
     OpeningSummary,
     ProfileResponse,
+    RecognizedOpeningResponse,
     StartRequest,
     StartResponse,
     StatsResponse,
@@ -27,7 +36,13 @@ from chess_analyzer.openings import UnknownOpeningError
 from chess_analyzer.services import UnknownSessionError
 
 
-app = FastAPI(title="Chess Analyzer")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    yield
+    game.close()  # stop the engine process with the server
+
+
+app = FastAPI(title="Chess Analyzer", lifespan=lifespan)
 app.add_middleware(GZipMiddleware, minimum_size=1000)  # the opening list is ~600 KB, ~100 KB compressed
 game = create_game_api()
 
@@ -37,6 +52,16 @@ game = create_game_api()
 @app.exception_handler(UnknownSessionError)
 async def not_found(request: Request, error: KeyError) -> JSONResponse:
     return JSONResponse(status_code=404, content={"detail": error.args[0]})
+
+
+@app.exception_handler(EngineUnavailableError)
+async def engine_unavailable(request: Request, error: EngineUnavailableError) -> JSONResponse:
+    return JSONResponse(status_code=503, content={"detail": str(error)})
+
+
+@app.exception_handler(AnalysisSupersededError)
+async def superseded(request: Request, error: AnalysisSupersededError) -> JSONResponse:
+    return JSONResponse(status_code=409, content={"detail": str(error)})
 
 
 @app.exception_handler(ValueError)
@@ -124,6 +149,29 @@ async def remove_favorite(key: str) -> Response:
 async def stats() -> StatsResponse:
     return StatsResponse(
         lines=[LineStatsResponse(**asdict(line), checked=line.checked) for line in game.stats()]
+    )
+
+
+@app.post("/api/analysis/opening")
+async def recognize_opening(body: OpeningRequest) -> OpeningResponse:
+    opening = game.recognize_opening(body.moves)
+    return OpeningResponse(opening=RecognizedOpeningResponse(**asdict(opening)) if opening else None)
+
+
+@app.get("/api/analysis/engine")
+async def engine() -> EngineResponse:
+    name = game.engine_name()
+    return EngineResponse(available=name is not None, name=name)
+
+
+@app.post("/api/analysis/evaluate")
+def evaluate(body: EvaluateRequest) -> EvaluationResponse:
+    # A plain def: FastAPI runs it in a worker thread, so a newer request can stop this one.
+    evaluation = game.evaluate(body.fen, body.lines, body.depth)
+    return EvaluationResponse(
+        fen=evaluation.fen,
+        depth=evaluation.depth,
+        lines=[EngineLineResponse(score_cp=line.score_cp, mate=line.mate, moves=list(line.moves)) for line in evaluation.lines],
     )
 
 

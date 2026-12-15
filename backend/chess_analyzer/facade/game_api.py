@@ -1,16 +1,26 @@
 from typing import Any
 
-from chess_analyzer.domain import LineStats, MoveResult, Opening
-from chess_analyzer.services import OpeningService, Profile, ProfileService, TrainingService, TrainingStart
+from chess_analyzer.domain import Evaluation, LineStats, MoveResult, Opening, RecognizedOpening
+from chess_analyzer.services import (
+    AnalysisService,
+    OpeningService,
+    Profile,
+    ProfileService,
+    TrainingService,
+    TrainingStart,
+)
 
 
 class GameApi:
     """The only thing the API layer calls. No logic here: every method hands off to a service."""
 
-    def __init__(self, openings: OpeningService, training: TrainingService, profile: ProfileService) -> None:
+    def __init__(
+        self, openings: OpeningService, training: TrainingService, profile: ProfileService, analysis: AnalysisService
+    ) -> None:
         self._openings = openings
         self._training = training
         self._profile = profile
+        self._analysis = analysis
 
     def openings(self) -> list[Opening]:
         return self._openings.all()
@@ -41,3 +51,16 @@ class GameApi:
 
     def stats(self) -> list[LineStats]:
         return self._profile.stats()
+
+    def recognize_opening(self, moves: list[str]) -> RecognizedOpening | None:
+        return self._analysis.opening(moves)
+
+    def engine_name(self) -> str | None:
+        return self._analysis.engine_name()
+
+    def evaluate(self, fen: str, lines: int, depth: int) -> Evaluation:
+        return self._analysis.evaluate(fen, lines, depth)
+
+    def close(self) -> None:
+        """Frees the engine process when the server stops."""
+        self._analysis.close()

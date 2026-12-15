@@ -82,3 +82,42 @@ class LineStatsResponse(BaseModel):
 
 class StatsResponse(BaseModel):
     lines: list[LineStatsResponse]
+
+
+class OpeningRequest(BaseModel):
+    moves: list[str]
+
+
+class RecognizedOpeningResponse(BaseModel):
+    opening_id: str
+    opening_name: str
+    line_id: str
+    line_name: str
+    ply: int
+
+
+class OpeningResponse(BaseModel):
+    opening: RecognizedOpeningResponse | None
+
+
+class EngineResponse(BaseModel):
+    available: bool
+    name: str | None
+
+
+class EvaluateRequest(BaseModel):
+    fen: str
+    lines: StrictInt = 3
+    depth: StrictInt = 10
+
+
+class EngineLineResponse(BaseModel):
+    score_cp: int | None
+    mate: int | None
+    moves: list[str]
+
+
+class EvaluationResponse(BaseModel):
+    fen: str
+    depth: int
+    lines: list[EngineLineResponse]

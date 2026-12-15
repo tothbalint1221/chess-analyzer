@@ -1,9 +1,11 @@
 import os
 from pathlib import Path
 
+from chess_analyzer.analysis import Engine, OpeningRecognizer
+from chess_analyzer.analysis.stockfish_engine import create_engine
 from chess_analyzer.facade.game_api import GameApi
 from chess_analyzer.openings import LichessTsvOpeningRepository
-from chess_analyzer.services import OpeningService, ProfileService, TrainingService
+from chess_analyzer.services import AnalysisService, OpeningService, ProfileService, TrainingService
 from chess_analyzer.storage import JsonFileProfileStore, ProfileStore
 from chess_analyzer.training import BookBot
 
@@ -20,7 +22,7 @@ def create_profile_store() -> ProfileStore:
     return JsonFileProfileStore(Path(path)) if path else JsonFileProfileStore()
 
 
-def create_game_api(store: ProfileStore | None = None) -> GameApi:
+def create_game_api(store: ProfileStore | None = None, engine: Engine | None = None) -> GameApi:
     """Builds the GameApi with today's parts. A new part (explorer bot, accounts, ...) is a change here only."""
     repository = LichessTsvOpeningRepository()
     store = store or create_profile_store()
@@ -28,4 +30,5 @@ def create_game_api(store: ProfileStore | None = None) -> GameApi:
         OpeningService(repository),
         TrainingService(repository, BookBot(), store),
         ProfileService(store),
+        AnalysisService(OpeningRecognizer(repository), engine or create_engine()),
     )

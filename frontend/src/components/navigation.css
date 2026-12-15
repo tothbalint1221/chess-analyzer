@@ -1,0 +1,38 @@
+.app-shell { --rail: 204px; --bar: 62px }
+.topbar {
+  position: sticky; top: 0; z-index: 12; display: flex; align-items: center;
+  gap: 18px; height: var(--bar); padding: 0 22px;
+}
+.topbar button, #sections button {
+  background: transparent; color: var(--muted); border: none; border-radius: 8px; padding: 9px;
+}
+.topbar button:hover, #sections button:hover { color: var(--text); background: var(--button) }
+.topbar .settings-link { margin-left: auto; font-size: 14px }
+.topbar .profile-name { margin-left: 0 }
+#sections {
+  position: fixed; z-index: 11; inset: var(--bar) auto 0 0; width: var(--rail);
+  border-right: 1px solid var(--border); background: var(--nav);
+  padding: 20px 12px; overflow-y: auto;
+}
+#sections[hidden] { display: none }
+#sections:not([hidden]) { display: flex; flex-direction: column; align-items: stretch; gap: 5px }
+#sections button { justify-content: start; gap: 12px; padding: 12px 14px }
+#sections [aria-current], .topbar [aria-current] {
+  color: var(--link); background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+}
+.sidebar-backdrop { position: fixed; inset: var(--bar) 0 0; background: #0007; z-index: 10 }
+@media (min-width: 1040px) {
+  .sidebar-open .page-content {
+    margin-left: var(--rail);
+    --size: min(calc(96vw - var(--rail)), 1160px);
+  }
+}
+@media (min-width: 761px) {
+  .app-shell .workspace:has(.picker) .table { top: var(--bar) }
+}
+@media (max-width: 550px) {
+  .app-shell { --bar: 54px }
+  .topbar { gap: 8px; padding: 0 9px }
+  .topbar .brand { font-size: 16px; gap: 6px }
+  .topbar .settings-link span, .topbar .profile-name span { display: none }
+}

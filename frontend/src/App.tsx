@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Chess } from 'chess.js'
 import { BookOpen, Bot, UserRound, SlidersHorizontal } from 'lucide-react'
 import { HttpApiClient, type Color, type StartRequest, type StartResponse } from './api'
+import { Navigation, type Page } from './components/Navigation'
 import { Board } from './components/Board'
 import { TrainingPanel, type Training } from './components/TrainingPanel'
 import { LinePreview } from './training/catalog'
@@ -30,7 +31,7 @@ const store = new LocalStorageSettingsStore()
 const api = new HttpApiClient()
 
 export function App() {
-  const [page, setPage] = useState<'trainer' | 'settings' | 'stats'>('trainer')
+  const [page, setPage] = useState<Page>('trainer')
   const inTrainer = page === 'trainer'
   const [training, setTraining] = useState<Training>()
   const [requesting, setBusy] = useState(false)
@@ -202,20 +203,7 @@ export function App() {
     </div>
   }
 
-  return <>
-    <header><div className="nav"><div className="brand">
-      <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
-        <path fill="currentColor" d="M5 29v-3h22v3zm2-5c0-6 10-7 11-14l-9 8-5-3 7-10V1l6 3c9 2 10 12 9 20z"/>
-        <circle cx="12" cy="9" r="1.4" fill="#121619"/>
-      </svg>chess-analyzer
-    </div>
-      <nav aria-label="Main">
-        <button aria-current={inTrainer ? 'page' : undefined} onClick={() => setPage('trainer')}>Opening trainer</button>
-        <button aria-current={page === 'stats' ? 'page' : undefined} onClick={() => setPage('stats')}>Stats</button>
-        <button aria-current={page === 'settings' ? 'page' : undefined} onClick={() => setPage('settings')}>Settings</button>
-      </nav>
-      {name && <span className="profile-name"><UserRound size={16}/>{name}</span>}
-    </div></header>
+  return <Navigation page={page} select={setPage} name={name}>
     <main>
       {warning && <div role="alert" className="profile-warning">{warning}<button onClick={reload}>Retry</button></div>}
       {page === 'stats' && <StatsPage api={api} rows={stats} onTrain={() => setPage('trainer')}/>}
@@ -254,5 +242,5 @@ export function App() {
       </div>
       </div>
     </main>
-  </>
+  </Navigation>
 }

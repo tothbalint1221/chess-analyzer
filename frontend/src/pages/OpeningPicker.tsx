@@ -15,6 +15,7 @@ export interface TrainingNames {
 }
 
 interface OpeningPickerProps {
+  initialSelection?: { openingId: string; lineId: string }
   profile?: PickerProfile
   api: ApiClient
   active: boolean
@@ -23,7 +24,7 @@ interface OpeningPickerProps {
   onPreview: (position: Position | undefined) => void
 }
 
-export function OpeningPicker({ profile, api, active, onStart, onColorChange, onPreview }: OpeningPickerProps) {
+export function OpeningPicker({ initialSelection, profile, api, active, onStart, onColorChange, onPreview }: OpeningPickerProps) {
   const [catalog, setCatalog] = useState<OpeningSummary[]>()
   const [onlyStars, setOnlyStars] = useState(false)
   const filter = onlyStars ? profile?.favorites : undefined
@@ -51,6 +52,7 @@ export function OpeningPicker({ profile, api, active, onStart, onColorChange, on
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState('')
   const selection = useRef(0)
+  const requested = useRef(initialSelection)
   const variations = useMemo(() => {
     const groups = new Map<string, LineDetail[]>()
     for (const item of opening?.lines ?? []) {
@@ -108,6 +110,14 @@ export function OpeningPicker({ profile, api, active, onStart, onColorChange, on
   useEffect(() => {
     if (!index) return
     const items = index.openings
+    const targetLine = requested.current
+    if (targetLine) {
+      requested.current = undefined
+      if (items.some(o => o.id === targetLine.openingId && o.lines.some(l => l.id === targetLine.lineId))) {
+        void load(targetLine.openingId, targetLine.lineId)
+        return
+      }
+    }
     const current = items.find(o => o.id === opening?.id)
     const target = current ?? items.find(o => o.id === 'french-defense') ?? items[0]
     if (target) {

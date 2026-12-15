@@ -51,3 +51,34 @@ export interface MoveResponse {
 export interface HintResponse {
   move: string | null
 }
+
+/** 'opening:<openingId>', 'variation:<openingId>:<variation name>' or 'line:<openingId>:<lineId>'. */
+export type FavoriteKey = string
+
+export interface ProfileResponse {
+  id: string
+  name: string
+  /** null until the first save: then the browser's own settings can be uploaded. */
+  settings: Record<string, unknown> | null
+  favorites: FavoriteKey[]
+}
+
+export interface LineStats {
+  opening_id: string
+  line_id: string
+  color: Color
+  attempts: number
+  clean: number
+  streak: number
+  best_streak: number
+  /** Five clean runs in a row earned the check; it stays after later mistakes. */
+  checked: boolean
+  /** How many attempts were partial (from a branch or not to the end). */
+  practice: number
+  /** ISO time of the last finished run. */
+  last_played: string
+}
+
+export interface StatsResponse {
+  lines: LineStats[]
+}

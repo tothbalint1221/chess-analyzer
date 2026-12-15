@@ -19,6 +19,8 @@ export interface Settings {
   highlights: boolean
   arrows: boolean
   movement: Movement
+  /** Play sound cues. The speaker button mutes all of them at once. */
+  sound: boolean
   shortcuts: Shortcuts
 }
 
@@ -31,6 +33,7 @@ export const DEFAULT_SETTINGS: Settings = {
   highlights: true,
   arrows: true,
   movement: 'jump',
+  sound: true,
   shortcuts: { flip: 'f', restart: 'r', hint: 'h' },
 }
 

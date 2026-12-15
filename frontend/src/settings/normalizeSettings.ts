@@ -34,6 +34,7 @@ export function normalizeSettings(value: unknown): Settings {
     highlights: bool(saved.highlights, d.highlights),
     arrows: bool(saved.arrows, d.arrows),
     movement: oneOf(saved.movement, ['jump', 'slide'] as const, d.movement),
+    sound: bool(saved.sound, d.sound),
     shortcuts: shortcuts(saved.shortcuts),
   }
 }

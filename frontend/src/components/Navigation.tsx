@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { BookOpen, ChartColumn, PanelLeft, Settings, UserRound } from 'lucide-react'
+import { BookOpen, ChartColumn, Microscope, PanelLeft, Settings, UserRound } from 'lucide-react'
 import './navigation.css'
 
-export type Page = 'trainer' | 'stats' | 'settings'
+export type Page = 'analysis' | 'trainer' | 'stats' | 'settings'
 const destinations = [
+  { id: 'analysis', label: 'Analysis', icon: Microscope },
   { id: 'trainer', label: 'Openings', icon: BookOpen },
   { id: 'stats', label: 'Stats', icon: ChartColumn },
 ] as const

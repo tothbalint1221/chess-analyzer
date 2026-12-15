@@ -15,6 +15,7 @@ import { neighbourLines, type LineRef, type NeighbourLines } from './training'
 import { soundForMove, useSound } from './sound'
 import { useProfile } from './settings/useProfile'
 import { StatsPage } from './pages/StatsPage'
+import { AnalysisPage } from './pages/AnalysisPage'
 import './style.css'
 import './profile.css'
 
@@ -31,8 +32,10 @@ const store = new LocalStorageSettingsStore()
 const api = new HttpApiClient()
 
 export function App() {
-  const [page, setPage] = useState<Page>('trainer')
+  const [page, setPage] = useState<Page>('analysis')
   const inTrainer = page === 'trainer'
+  /** The line Train this opening asked for; a new key remounts the picker so it opens that line. */
+  const [pickerTarget, setPickerTarget] = useState<{ key: number; openingId: string; lineId: string }>()
   const [training, setTraining] = useState<Training>()
   const [requesting, setBusy] = useState(false)
   const [reply, setReply] = useState<PendingReply>()
@@ -195,6 +198,15 @@ export function App() {
     }
   }
 
+  function trainFromAnalysis(openingId: string, lineId: string) {
+    if (training && !training.state.done && !window.confirm('Leave the line you are training?')) return
+    setTraining(undefined)
+    setReply(undefined)
+    setFlipped(false)
+    setPickerTarget(target => ({ key: (target?.key ?? 0) + 1, openingId, lineId }))
+    setPage('trainer')
+  }
+
   function player(isYou: boolean) {
     return <div className="player">
       {isYou ? <UserRound size={17}/> : <Bot size={19}/>}
@@ -208,6 +220,9 @@ export function App() {
       {warning && <div role="alert" className="profile-warning">{warning}<button onClick={reload}>Retry</button></div>}
       {page === 'stats' && <StatsPage api={api} rows={stats} onTrain={() => setPage('trainer')}/>}
       {page === 'settings' && <SettingsPage settings={settings} update={update} />}
+      <div hidden={page !== 'analysis'}>
+        <AnalysisPage api={api} settings={settings} onTrain={trainFromAnalysis} active={page === 'analysis'}/>
+      </div>
       <div hidden={!inTrainer}>
       <div className="heading"><h1>Opening trainer</h1>
       </div>
@@ -236,7 +251,7 @@ export function App() {
                 neighbours={neighbours} onChangeLine={changeLine}
                 onExit={() => { setPreview('white'); setTraining(undefined); setFlipped(false) }} />
             : <><SlidersHorizontal className="setup-icon" size={20}/>
-                <OpeningPicker profile={picker} active={inTrainer} onPreview={setPosition} api={api} onStart={start} onColorChange={c => { setPreview(c); setFlipped(false) }} /></>}
+                <OpeningPicker key={pickerTarget?.key} initialSelection={pickerTarget} profile={picker} active={inTrainer} onPreview={setPosition} api={api} onStart={start} onColorChange={c => { setPreview(c); setFlipped(false) }} /></>}
           <div className="tip"><BookOpen size={18}/><span>Each move by White or Black counts as one step.</span></div>
         </aside>
       </div>

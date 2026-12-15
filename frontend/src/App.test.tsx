@@ -15,16 +15,18 @@ test('the chosen side survives a trip to settings and back', async () => {
   const root = createRoot(container)
   try {
     await act(async () => root.render(<App />))
-    expect(container.querySelector('.board.orientation-white')).toBeTruthy()
+    const trainer = [...container.querySelectorAll<HTMLButtonElement>('#sections button')]
+      .find(button => button.textContent === 'Openings')!
+    await act(async () => trainer.click())
+    expect(container.querySelector('.workspace .board.orientation-white')).toBeTruthy()
     const black = container.querySelectorAll<HTMLButtonElement>('.picker__color')[1]
     await act(async () => black.click())
-    const trainer = container.querySelector<HTMLButtonElement>('#sections button')!
     const settings = container.querySelector<HTMLButtonElement>('.settings-link')!
     await act(async () => settings.click())
     expect(container.querySelector('.preview .board')).toBeTruthy()
     expect(container.querySelector('.table .board')).toBeNull()
     await act(async () => trainer.click())
-    expect(container.querySelector('.board.orientation-black')).toBeTruthy()
+    expect(container.querySelector('.workspace .board.orientation-black')).toBeTruthy()
   } finally {
     await act(async () => root.unmount())
     vi.unstubAllGlobals()

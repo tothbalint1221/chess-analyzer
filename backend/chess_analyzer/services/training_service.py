@@ -30,9 +30,9 @@ class TrainingService:
         self._provider = provider
         self._sessions: dict[str, TrainingSession] = {}
 
-    def start(self, opening_id: str, line_id: str, color: str, depth: int) -> TrainingStart:
+    def start(self, opening_id: str, line_id: str, color: str, depth: int, start_ply: int = 0) -> TrainingStart:
         line = self._repository.get(opening_id).line(line_id)
-        session = TrainingSession(line, color, depth)
+        session = TrainingSession(line, color, depth, start_ply)
         bot_move = self._play_bot_move(session)
         session_id = uuid4().hex
         self._sessions[session_id] = session

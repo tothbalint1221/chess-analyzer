@@ -4,7 +4,9 @@ from pydantic import BaseModel, StrictInt
 class LineSummary(BaseModel):
     id: str
     name: str
+    variation: str
     moves: int
+    pgn: str
 
 
 class OpeningSummary(BaseModel):
@@ -13,11 +15,23 @@ class OpeningSummary(BaseModel):
     lines: list[LineSummary]
 
 
+class LineDetail(LineSummary):
+    uci: list[str]
+    variation_ply: int
+
+
+class OpeningDetail(BaseModel):
+    id: str
+    name: str
+    lines: list[LineDetail]
+
+
 class StartRequest(BaseModel):
     opening_id: str
     line_id: str
     color: str
     depth: StrictInt
+    start_ply: StrictInt = 0
 
 
 class MoveRequest(BaseModel):

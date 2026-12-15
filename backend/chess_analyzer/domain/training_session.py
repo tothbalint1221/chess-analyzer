@@ -4,18 +4,23 @@ from chess_analyzer.domain.line import Line
 
 
 class TrainingSession:
-    """Track one opening line. Depth counts individual moves by either side."""
+    """Track one opening line. Depth counts individual moves by either side from the start position.
+    start_ply moves of the line are played before training starts, to practise from a branch."""
 
-    def __init__(self, line: Line, color: str, depth: int) -> None:
+    def __init__(self, line: Line, color: str, depth: int, start_ply: int = 0) -> None:
         if color not in ("white", "black"):
             raise ValueError("Color must be white or black")
-        if type(depth) is not int or not 1 <= depth <= 20:
-            raise ValueError("Depth must be an integer from 1 to 20")
+        if type(depth) is not int or depth < 1:
+            raise ValueError("Depth must be a positive integer")
 
         self.line = line
         self._player = chess.WHITE if color == "white" else chess.BLACK
         self._limit = min(depth, line.move_count)
+        if type(start_ply) is not int or not 0 <= start_ply < self._limit:
+            raise ValueError(f"Start ply must be an integer from 0 to {self._limit - 1}")
         self._board = chess.Board()
+        for move in line.moves[:start_ply]:
+            self._board.push_uci(move)
 
     @property
     def moves(self) -> tuple[str, ...]:

@@ -10,6 +10,10 @@ class Line:
     id: str
     name: str
     moves: tuple[str, ...]
+    variation: str = ""
+    """The variation the line belongs to, e.g. "Advance Variation"."""
+    pgn: str = ""
+    """The moves as the source wrote them, e.g. "1. e4 e6 2. d4 d5"."""
 
     def __post_init__(self) -> None:
         if not self.id:

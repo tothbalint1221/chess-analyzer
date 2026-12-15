@@ -10,3 +10,6 @@ class OpeningService:
 
     def all(self) -> list[Opening]:
         return self._repository.all()
+
+    def get(self, opening_id: str) -> Opening:
+        return self._repository.get(opening_id)

@@ -1,11 +1,14 @@
 from fastapi import FastAPI, Request
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 
 from chess_analyzer.api.models import (
     HintResponse,
+    LineDetail,
     LineSummary,
     MoveRequest,
     MoveResponse,
+    OpeningDetail,
     OpeningSummary,
     StartRequest,
     StartResponse,
@@ -17,6 +20,7 @@ from chess_analyzer.services import UnknownSessionError
 
 
 app = FastAPI(title="Chess Analyzer")
+app.add_middleware(GZipMiddleware, minimum_size=1000)  # the opening list is ~600 KB, ~100 KB compressed
 game = create_game_api()
 
 
@@ -39,7 +43,9 @@ async def openings() -> list[OpeningSummary]:
             id=opening.id,
             name=opening.name,
             lines=[
-                LineSummary(id=line.id, name=line.name, moves=line.move_count)
+                LineSummary(
+                    id=line.id, name=line.name, variation=line.variation, moves=line.move_count, pgn=line.pgn
+                )
                 for line in opening.lines
             ],
         )
@@ -47,9 +53,31 @@ async def openings() -> list[OpeningSummary]:
     ]
 
 
+@app.get("/api/openings/{opening_id}")
+async def opening_detail(opening_id: str) -> OpeningDetail:
+    opening = game.opening(opening_id)
+    shared = opening.variation_plies()
+    return OpeningDetail(
+        id=opening.id,
+        name=opening.name,
+        lines=[
+            LineDetail(
+                id=line.id,
+                name=line.name,
+                variation=line.variation,
+                moves=line.move_count,
+                pgn=line.pgn,
+                uci=list(line.moves),
+                variation_ply=shared[line.variation],
+            )
+            for line in opening.lines
+        ],
+    )
+
+
 @app.post("/api/training", response_model=StartResponse)
 async def start_training(body: StartRequest):
-    return game.start_training(body.opening_id, body.line_id, body.color, body.depth)
+    return game.start_training(body.opening_id, body.line_id, body.color, body.depth, body.start_ply)
 
 
 @app.get("/api/training/{session_id}/hint")

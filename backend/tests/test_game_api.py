@@ -1,16 +1,16 @@
 from chess_analyzer.facade import create_game_api
 
 
-def test_game_api_plays_a_french_line_end_to_end():
+def test_game_api_trains_a_line_longer_than_twenty_moves():
     api = create_game_api()
-    assert [opening.id for opening in api.openings()] == ["french"]
+    assert len(api.openings()) > 100
 
-    start = api.start_training("french", "winawer", "black", 6)
-    assert start.bot_move == "e2e4"
+    line = max((line for line in api.opening("ruy-lopez").lines), key=lambda line: line.move_count)
+    assert line.move_count > 20
 
-    first = api.play_move(start.session_id, "e7e6")
-    assert first.correct and first.bot_move == "d2d4"
-
-    api.play_move(start.session_id, "d7d5")
-    last = api.play_move(start.session_id, "f8b4")
-    assert last.correct and last.done and last.bot_move is None
+    start = api.start_training("ruy-lopez", line.id, "white", line.move_count)
+    result = None
+    for index in range(0, line.move_count, 2):
+        result = api.play_move(start.session_id, line.moves[index])
+        assert result.correct
+    assert result.done

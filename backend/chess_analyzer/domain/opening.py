@@ -30,3 +30,14 @@ class Opening:
             if line.id == line_id:
                 return line
         raise UnknownLineError(f"Opening '{self.id}' has no line '{line_id}'")
+
+    def variation_plies(self) -> dict[str, int]:
+        """For each variation: how many moves all of its lines share from the start."""
+        shared: dict[str, tuple[str, ...]] = {}
+        for line in self.lines:
+            prefix = shared.get(line.variation, line.moves)
+            length = 0
+            while length < min(len(prefix), len(line.moves)) and prefix[length] == line.moves[length]:
+                length += 1
+            shared[line.variation] = prefix[:length]
+        return {variation: len(prefix) for variation, prefix in shared.items()}

@@ -12,8 +12,11 @@ class GameApi:
     def openings(self) -> list[Opening]:
         return self._openings.all()
 
-    def start_training(self, opening_id: str, line_id: str, color: str, depth: int) -> TrainingStart:
-        return self._training.start(opening_id, line_id, color, depth)
+    def opening(self, opening_id: str) -> Opening:
+        return self._openings.get(opening_id)
+
+    def start_training(self, opening_id: str, line_id: str, color: str, depth: int, start_ply: int = 0) -> TrainingStart:
+        return self._training.start(opening_id, line_id, color, depth, start_ply)
 
     def play_move(self, session_id: str, move: str) -> MoveResult:
         return self._training.move(session_id, move)

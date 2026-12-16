@@ -18,6 +18,9 @@ export interface AnalysisPageProps {
   onTrain: (openingId: string, lineId: string) => void
   /** False while another page is shown: no engine requests, no keyboard handling. */
   active: boolean
+  /** Moves (UCI from the start position) to open with, e.g. from the trainer. Read on mount only:
+   *  give the page a new `key` to load other moves. */
+  initialMoves?: string[]
 }
 
 /** Engine moves as SAN, for reading. */
@@ -39,9 +42,10 @@ function isTyping(target: EventTarget | null) {
   return target instanceof HTMLElement && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)
 }
 
-export function AnalysisPage({ api, settings, onTrain, active }: AnalysisPageProps) {
-  const [tree, setTree] = useState<MoveTree>(createTree)
-  const [current, setCurrent] = useState(ROOT)
+export function AnalysisPage({ api, settings, onTrain, active, initialMoves }: AnalysisPageProps) {
+  const [start] = useState(() => addMoves(createTree(), ROOT, initialMoves ?? []))
+  const [tree, setTree] = useState<MoveTree>(start.tree)
+  const [current, setCurrent] = useState(start.id)
   /** The position before the engine line opened last; B returns here. */
   const [engineBase, setEngineBase] = useState<string>()
   const [orientation, setOrientation] = useState<'white' | 'black'>('white')
@@ -113,7 +117,9 @@ export function AnalysisPage({ api, settings, onTrain, active }: AnalysisPagePro
   const gameOver = new Chess(node.fen).isGameOver()
   const share = best ? whiteShare(best) : 50
 
-  return <section className="analysis">
+  return <>
+  <div className="heading"><h1>Analysis</h1></div>
+  <section className="analysis workspace">
     <div className="analysis__board">
       {engine.enabled && engine.evalBar &&
         <div className={'eval-bar' + (orientation === 'black' ? ' eval-bar--flipped' : '')}
@@ -132,7 +138,7 @@ export function AnalysisPage({ api, settings, onTrain, active }: AnalysisPagePro
     <aside className="analysis__panel card">
       <div className="analysis__opening">
         <div>
-          <h1>{opening ? opening.opening_name : 'Analysis'}</h1>
+          <h2>{opening ? opening.opening_name : 'Free analysis'}</h2>
           <p>{opening ? opening.line_name : 'Play moves for both sides. The opening is named as you go.'}</p>
         </div>
         {opening && <button className="analysis__train" onClick={() => onTrain(opening.opening_id, opening.line_id)}>
@@ -183,4 +189,5 @@ export function AnalysisPage({ api, settings, onTrain, active }: AnalysisPagePro
       </div>
     </aside>
   </section>
+  </>
 }

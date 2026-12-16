@@ -51,7 +51,8 @@ export function StatsPage({ api, rows, onTrain }: Props) {
           const entry = names.get(key)
           return <article key={key + row.color}>
             <div className="score-name">
-              <strong>{entry?.opening ?? row.opening_id} · {entry?.line ?? row.line_id}</strong>
+              <strong>{!entry && row.opening_id.startsWith('my-') ? 'Previous repertoire line'
+                : (entry?.opening ?? row.opening_id) + ' · ' + (entry?.line ?? row.line_id)}</strong>
               {row.checked && <CircleCheck size={18} className="earned" aria-label="Mastered"/>}
               <small>{row.color === 'white' ? 'White' : 'Black'} · {new Date(row.last_played).toLocaleDateString()}</small>
               <p>{entry?.moves}</p>

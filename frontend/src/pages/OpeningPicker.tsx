@@ -15,7 +15,7 @@ export interface TrainingNames {
 }
 
 interface OpeningPickerProps {
-  initialSelection?: { openingId: string; lineId: string }
+  initialSelection?: { openingId: string; lineId?: string }
   profile?: PickerProfile
   api: ApiClient
   active: boolean
@@ -113,7 +113,7 @@ export function OpeningPicker({ initialSelection, profile, api, active, onStart,
     const targetLine = requested.current
     if (targetLine) {
       requested.current = undefined
-      if (items.some(o => o.id === targetLine.openingId && o.lines.some(l => l.id === targetLine.lineId))) {
+      if (items.some(o => o.id === targetLine.openingId && (!targetLine.lineId || o.lines.some(l => l.id === targetLine.lineId)))) {
         void load(targetLine.openingId, targetLine.lineId)
         return
       }
@@ -175,7 +175,10 @@ export function OpeningPicker({ initialSelection, profile, api, active, onStart,
       </div>
         <select id="opening" className="picker__select" value={opening?.id ?? ''} onChange={e => load(e.target.value)}>
           {!opening && <option disabled value="">{error ? 'Select opening' : 'Loading…'}</option>}
-          {index?.openings.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+          {index?.openings.some(o => o.custom) && <optgroup label="My Repertoire">
+            {index.openings.filter(o => o.custom).map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+          </optgroup>}
+          {index?.openings.filter(o => !o.custom).map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
         </select>
       </div>
       <div className="picker__field"><div className="picker__label"><label htmlFor="variation">Variation</label>

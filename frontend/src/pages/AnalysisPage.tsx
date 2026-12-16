@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowDownUp, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, GraduationCap, RotateCcw, Undo2 } from 'lucide-react'
+import { ArrowDownUp, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, GraduationCap, RotateCcw, Scissors, Undo2 } from 'lucide-react'
 import { Chess } from 'chess.js'
-import type { AnalysisApiClient, ApiClient, EngineLine } from '../api'
+import type { AnalysisApiClient, ApiClient, EngineLine, Repertoire, RepertoireApiClient } from '../api'
 import {
   addMove, addMoves, createTree, currentLine, formatScore, last, next, pathTo, ROOT, select,
   useEngine, useOpening, whiteShare, type MoveTree,
@@ -9,10 +9,17 @@ import {
 import { Board } from '../components/Board'
 import type { Settings } from '../settings'
 import { soundForMove, useSound } from '../sound'
+import { RepertoireSave } from '../components/RepertoireSave'
+import { cutBranch, importLines } from '../analysis/repertoireTree'
 import './analysis.css'
+import './repertoire.css'
 
 export interface AnalysisPageProps {
-  api: ApiClient & AnalysisApiClient
+  api: ApiClient & AnalysisApiClient & RepertoireApiClient
+  editing?: Repertoire
+  onSaved: (item: Repertoire) => void
+  onReset: () => void
+  onDirty: (dirty: boolean) => void
   settings: Settings
   /** Opens the trainer on this line. */
   onTrain: (openingId: string, lineId: string) => void
@@ -42,14 +49,22 @@ function isTyping(target: EventTarget | null) {
   return target instanceof HTMLElement && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)
 }
 
-export function AnalysisPage({ api, settings, onTrain, active, initialMoves }: AnalysisPageProps) {
-  const [start] = useState(() => addMoves(createTree(), ROOT, initialMoves ?? []))
+export function AnalysisPage({ api, settings, onTrain, active, initialMoves, editing, onSaved, onReset, onDirty }: AnalysisPageProps) {
+  const [start] = useState(() => editing ? importLines(editing.lines) : addMoves(createTree(), ROOT, initialMoves ?? []))
   const [tree, setTree] = useState<MoveTree>(start.tree)
   const [current, setCurrent] = useState(start.id)
   /** The position before the engine line opened last; B returns here. */
   const [engineBase, setEngineBase] = useState<string>()
   const [orientation, setOrientation] = useState<'white' | 'black'>('white')
   const play = useSound(settings.sound)
+
+  const [baseline, setBaseline] = useState(start.tree)
+  const dirty = useMemo(() => {
+    if (tree === baseline) return false
+    const keys = Object.keys(tree.nodes)
+    return keys.length !== Object.keys(baseline.nodes).length || keys.some(id => !baseline.nodes[id])
+  }, [tree, baseline])
+  useEffect(() => onDirty(dirty), [dirty, onDirty])
 
   const node = tree.nodes[current]
   const moves = useMemo(() => pathTo(tree, current).map(step => step.uci), [tree, current])
@@ -85,8 +100,20 @@ export function AnalysisPage({ api, settings, onTrain, active, initialMoves }: A
     setEngineBase(undefined)
   }
 
+  function removeBranch() {
+    if (node.children.length && !window.confirm('Remove ' + node.san + ' and all its continuations?')) return
+    const result = cutBranch(tree, current)
+    setTree(result.tree)
+    setCurrent(result.id)
+    setEngineBase(undefined)
+  }
+
   function restart() {
-    setTree(createTree())
+    if (dirty && !window.confirm('Discard your unsaved analysis?')) return
+    onReset()
+    const empty = createTree()
+    setBaseline(empty)
+    setTree(empty)
     setCurrent(ROOT)
     setEngineBase(undefined)
   }
@@ -94,6 +121,7 @@ export function AnalysisPage({ api, settings, onTrain, active, initialMoves }: A
   useEffect(() => {
     if (!active) return
     function keydown(event: KeyboardEvent) {
+      if (event.target instanceof Element && event.target.closest("dialog")) return
       if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return
       const key = event.key.length === 1 ? event.key.toLowerCase() : event.key
       const actions: Record<string, () => void> = {
@@ -118,7 +146,15 @@ export function AnalysisPage({ api, settings, onTrain, active, initialMoves }: A
   const share = best ? whiteShare(best) : 50
 
   return <>
-  <div className="heading"><h1>Analysis</h1></div>
+  <div className="heading analysis-heading">
+    <h1>{editing?.name ?? 'Analysis'}</h1>
+    <div className="repertoire-actions">
+      <button title="Remove move and continuation" aria-label="Remove move and continuation"
+        disabled={current === ROOT} onClick={removeBranch}><Scissors size={17}/></button>
+      <RepertoireSave api={api} tree={tree} editing={editing}
+        onSaved={item => { setBaseline(tree); onSaved(item) }}/>
+    </div>
+  </div>
   <section className="analysis workspace">
     <div className="analysis__board">
       {engine.enabled && engine.evalBar &&

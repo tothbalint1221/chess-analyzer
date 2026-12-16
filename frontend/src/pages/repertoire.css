@@ -1,0 +1,26 @@
+.repertoires .heading, .analysis-heading, .repertoire-list article, .repertoire-actions {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+}
+.repertoire-actions { gap: 8px }
+.repertoire-list { display: grid; gap: 12px; margin: 20px 0 }
+.repertoire-list article, .repertoire-dialog {
+  color: var(--text); background: var(--panel); border: 1px solid var(--border);
+  border-radius: 12px; padding: 22px;
+}
+.repertoire-list article { justify-content: space-between }
+.repertoire-list h2, .analysis-heading h1 { overflow-wrap: anywhere; min-width: 0 }
+.repertoire-list article > div { min-width: 0 }
+.repertoire-list p, .repertoires .no-results p, .repertoire-dialog p { color: var(--muted); font-size: 14px; margin: 6px 0 }
+.repertoires button, .analysis-heading button, .repertoire-dialog button { height: 39px; font-size: 14px; gap: 7px; padding: 7px 12px }
+.repertoire-dialog { margin: auto; width: min(410px, 92vw) }
+.repertoire-dialog::backdrop { background: #000a }
+.repertoire-dialog form, .repertoire-dialog label { display: grid; gap: 14px; min-width: 0 }
+.repertoire-dialog label { gap: 6px }
+.repertoire-dialog input { color: var(--text); background: var(--input); font: inherit; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; min-width: 0 }
+.repertoire-dialog [role=alert] { color: var(--warning) }
+.repertoire-dialog .repertoire-actions { justify-content: flex-end }
+.analysis-heading .save-repertoire { color: var(--link) }
+@media (max-width: 560px) {
+  .analysis-heading button { padding: 5px 8px; font-size: 13px; height: 32px }
+  .repertoire-list article { padding: 14px }
+}

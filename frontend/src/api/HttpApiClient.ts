@@ -1,6 +1,7 @@
 import type { AnalysisApiClient } from './AnalysisApiClient'
 import type { ApiClient } from './ApiClient'
 import type { ProfileApiClient } from './ProfileApiClient'
+import type { RepertoireApiClient } from './RepertoireApiClient'
 import type {
   EngineStatus,
   EvaluateRequest,
@@ -10,6 +11,8 @@ import type {
   MoveResponse,
   OpeningDetail,
   OpeningRecognition,
+  Repertoire,
+  RepertoireInput,
   OpeningSummary,
   ProfileResponse,
   StartRequest,
@@ -28,7 +31,7 @@ export class ApiError extends Error {
   }
 }
 
-export class HttpApiClient implements ApiClient, ProfileApiClient, AnalysisApiClient {
+export class HttpApiClient implements ApiClient, ProfileApiClient, AnalysisApiClient, RepertoireApiClient {
   constructor(
     private readonly baseUrl = '/api',
     private readonly fetchFn: typeof fetch = (...args) => fetch(...args),
@@ -84,6 +87,22 @@ export class HttpApiClient implements ApiClient, ProfileApiClient, AnalysisApiCl
 
   evaluate(request: EvaluateRequest): Promise<Evaluation> {
     return this.request('/analysis/evaluate', request)
+  }
+
+  listRepertoires(): Promise<Repertoire[]> {
+    return this.request('/repertoires')
+  }
+
+  createRepertoire(input: RepertoireInput): Promise<Repertoire> {
+    return this.request('/repertoires', input)
+  }
+
+  updateRepertoire(id: string, input: RepertoireInput): Promise<Repertoire> {
+    return this.request('/repertoires/' + encodeURIComponent(id), input, 'PUT')
+  }
+
+  deleteRepertoire(id: string): Promise<void> {
+    return this.request('/repertoires/' + encodeURIComponent(id), undefined, 'DELETE')
   }
 
   /** GET without a body, POST with one, unless `method` says otherwise. */

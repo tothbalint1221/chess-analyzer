@@ -3,6 +3,7 @@ export type { ApiClient } from './ApiClient'
 export { ApiError, HttpApiClient } from './HttpApiClient'
 export { favoriteKey } from './ProfileApiClient'
 export type { ProfileApiClient } from './ProfileApiClient'
+export type { RepertoireApiClient } from './RepertoireApiClient'
 export type {
   Color,
   EngineLine,
@@ -20,6 +21,8 @@ export type {
   OpeningSummary,
   ProfileResponse,
   RecognizedOpening,
+  Repertoire,
+  RepertoireInput,
   StartRequest,
   StartResponse,
   StatsResponse,

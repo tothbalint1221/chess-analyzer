@@ -14,6 +14,8 @@ export interface OpeningSummary {
   id: string
   name: string
   lines: LineSummary[]
+  /** True for one of the player's own repertoires. */
+  custom?: boolean
 }
 
 export interface LineDetail extends LineSummary {
@@ -121,4 +123,17 @@ export interface Evaluation {
   depth: number
   /** Best first. Empty when the game is over. */
   lines: EngineLine[]
+}
+
+export interface RepertoireInput {
+  name: string
+  /** Each line: UCI moves from the start position. */
+  lines: string[][]
+}
+
+export interface Repertoire extends RepertoireInput {
+  id: string
+  /** ISO time. */
+  created_at: string
+  updated_at: string
 }

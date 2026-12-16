@@ -1,4 +1,5 @@
 :root {
+  scrollbar-gutter: stable;
   color-scheme: dark;
   --accent: #d00525;
   --bg: #0e0e0e;
@@ -48,16 +49,19 @@ nav [aria-current] { border-color: var(--link); color: var(--text) }
 .heading { justify-content: space-between; margin: 24px 0 12px }
 h1 { font-size: clamp(24px, 3vw, 32px); letter-spacing: -1px }
 h2 { font-size: 22px; letter-spacing: -.6px; line-height: 1.25 }
-.workspace { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 26px; padding-bottom: 22px }
+.workspace {
+  padding-left: 36px;
+  --board-size: clamp(400px, var(--preferred-board, max(480px, 100dvh - 232px)), min(calc(var(--size) - 386px), 90dvh));
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 26px; padding-bottom: 22px }
 .table {
   position: relative;
   align-self: start;
-  width: min(64vw, max(480px, 100dvh - 232px));
+  width: var(--board-size);
   min-width: 400px;
-  max-width: min(calc(var(--size) - 350px), 90dvh);
 }
 .board-tools { position: absolute; right: 0; top: 0; display: flex; gap: 4px }
 .board-tools button { padding: 8px; border: 0; background: transparent; color: var(--muted) }
+.board-tools .analyze-position { font-size: 13px; gap: 5px; color: var(--link) }
 .board-tools button:hover { color: var(--text); background: var(--button) }
 .resize-board {
   width: 23px;
@@ -173,6 +177,9 @@ button:disabled { opacity: .55; cursor: default }
 .back { background: none; border: none; padding: 0; justify-self: start; color: var(--muted); font-size: 14px }
 .back:hover { color: var(--text) }
 progress { width: 100%; height: 8px; accent-color: var(--link) }
+.continue-session .moves { max-height: 36dvh; overflow-y: auto }
+.continue-session .moves small { width: 42px }
+.continue-session .moves span { grid-column: auto }
 .moves { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-weight: 600; min-height: 68px; align-content: start }
 .moves span:only-child:not(:has(small)) { grid-column: span 2; font-weight: 400; color: var(--muted) }
 .moves small { display: inline-block; color: var(--muted); width: 34px }
@@ -189,7 +196,7 @@ progress { width: 100%; height: 8px; accent-color: var(--link) }
   nav { gap: 20px; font-size: 14px }
   .brand { height: 52px; font-size: 17px }
   .heading { margin: 17px 0 5px }
-  .workspace { grid-template-columns: minmax(0, 1fr); gap: 10px }
+  .workspace { padding-left: 26px; --board-size: 100%; grid-template-columns: minmax(0, 1fr); gap: 10px }
   .table:not(.expanded) { width: 100% !important; min-width: 0; max-width: 100% }
   .resize-board { display: none }
   .board-tools button { padding: 6px }
@@ -197,6 +204,7 @@ progress { width: 100%; height: 8px; accent-color: var(--link) }
   .player { height: 32px }
   .board coords { font-size: 10px }
   .training .notice { grid-row: 1 }
+  .workspace > aside { margin-left: -26px }
   .training { gap: 12px; padding: 14px }
   .moves { min-height: 0 }
 }

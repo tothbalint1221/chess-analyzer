@@ -54,6 +54,12 @@ test('playing black waits 450 ms before showing the opening bot move', async () 
     await act(async () => { vi.advanceTimersByTime(1) })
     expect(container.textContent).toContain('e4')
     expect(container.textContent).toContain('Retry line')
+    await act(async () => container.querySelector<HTMLButtonElement>('.analyze-position')!.click())
+    expect(container.querySelector('.move[aria-current="true"]')?.textContent).toBe('e4')
+    const trainer = [...container.querySelectorAll<HTMLButtonElement>('#sections button')]
+      .find(button => button.textContent === 'Openings')!
+    await act(async () => trainer.click())
+    expect(container.querySelector('.training')?.textContent).toContain('Retry line')
   } finally {
     await act(async () => root.unmount())
     vi.useRealTimers()

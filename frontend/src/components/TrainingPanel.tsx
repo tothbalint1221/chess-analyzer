@@ -25,9 +25,10 @@ interface Props {
   neighbours: NeighbourLines
   onChangeLine: (target: LineRef) => void
   onExit: () => void
+  onContinue?: () => void
 }
 
-export function TrainingPanel({ training, busy, onRestart, onExit, onHint, waiting, neighbours, onChangeLine }: Props) {
+export function TrainingPanel({ training, busy, onRestart, onExit, onHint, waiting, neighbours, onChangeLine, onContinue }: Props) {
   const { names, state, moves, settings, feedback } = training
   return (
     <section className="training">
@@ -64,6 +65,9 @@ export function TrainingPanel({ training, busy, onRestart, onExit, onHint, waiti
           <RotateCcw size={17}/> Restart line
         </button>
       </>}
+      {state.done && onContinue && <button className="restart" disabled={busy} onClick={onContinue}>
+        Continue with Stockfish
+      </button>}
     </section>
   )
 }

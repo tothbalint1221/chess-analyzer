@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowDownUp, Maximize, Minimize, Volume2, VolumeX } from 'lucide-react'
+import { ArrowDownUp, ChartSpline, Maximize, Minimize, Volume2, VolumeX } from 'lucide-react'
 
 const WIDTH_KEY = 'chess-analyzer.boardWidth'
 
-function savedWidth() {
+export function savedWidth() {
   try {
     const value = Number(localStorage.getItem(WIDTH_KEY))
     if (Number.isFinite(value) && value >= 400) return value
@@ -14,6 +14,9 @@ interface Props {
   children: ReactNode
   sound: boolean
   onSound: () => void
+  onAnalyze?: () => void
+  setWidth: (value: number) => void
+  continuing?: boolean
   onFlip: () => void
   onHint: () => void
   onRetry: () => void
@@ -23,10 +26,9 @@ interface Props {
   message: string
 }
 
-export function BoardFrame({ children, sound, onSound, onFlip, onHint, onRetry, active, busy, done, message }: Props) {
+export function BoardFrame({ children, setWidth, onAnalyze, continuing, sound, onSound, onFlip, onHint, onRetry, active, busy, done, message }: Props) {
   const frame = useRef<HTMLDivElement>(null)
   const drag = useRef<{ x: number; y: number; width: number } | null>(null)
-  const [width, setWidth] = useState(savedWidth)
   const [full, setFull] = useState(false)
 
   useEffect(() => {
@@ -58,7 +60,9 @@ export function BoardFrame({ children, sound, onSound, onFlip, onHint, onRetry, 
   }
 
   function resize(value: number) {
-    const max = Math.min(window.innerHeight * 0.9, frame.current!.parentElement!.clientWidth - 350)
+    const workspace = frame.current!.parentElement!
+    const available = workspace.clientWidth - parseFloat(getComputedStyle(workspace).paddingLeft)
+    const max = Math.min(window.innerHeight * 0.9, available - 350)
     setWidth(Math.round(Math.max(400, Math.min(value, max))))
   }
 
@@ -70,8 +74,12 @@ export function BoardFrame({ children, sound, onSound, onFlip, onHint, onRetry, 
 
   const muteLabel = sound ? 'Mute sounds' : 'Enable sounds'
   const fullLabel = full ? 'Exit fullscreen' : 'Fullscreen'
-  return <div ref={frame} className={full ? 'table expanded' : 'table'} style={{ width }}>
+  return <div ref={frame} className={full ? 'table expanded' : 'table'}>
     <div className="board-tools">
+      {onAnalyze && <button className="analyze-position" disabled={busy} onClick={async () => {
+        if (full) await toggleFullscreen()
+        onAnalyze()
+      }}><ChartSpline size={17}/> Analyze</button>}
       <button onClick={onSound} aria-label={muteLabel} title={muteLabel}>
         {sound ? <Volume2 size={17}/> : <VolumeX size={17}/>}
       </button>
@@ -83,7 +91,7 @@ export function BoardFrame({ children, sound, onSound, onFlip, onHint, onRetry, 
     {children}
     {full && <div className="full-controls">
       <span role="status">{message}</span>
-      <button disabled={busy} onClick={done ? onRetry : onHint}>{done ? 'Retry line' : 'Hint'}</button>
+      <button disabled={busy} onClick={done ? onRetry : onHint}>{continuing ? 'Back to line' : done ? 'Retry line' : 'Hint'}</button>
     </div>}
     {!full && <button className="resize-board" title="Drag to resize board" aria-label="Resize board"
       onPointerDown={event => {

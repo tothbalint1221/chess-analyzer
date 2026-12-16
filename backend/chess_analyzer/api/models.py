@@ -16,6 +16,7 @@ class OpeningSummary(BaseModel):
     id: str
     name: str
     lines: list[LineSummary]
+    custom: bool = False
 
 
 class LineDetail(LineSummary):
@@ -27,6 +28,7 @@ class OpeningDetail(BaseModel):
     id: str
     name: str
     lines: list[LineDetail]
+    custom: bool = False
 
 
 class StartRequest(BaseModel):
@@ -121,3 +123,15 @@ class EvaluationResponse(BaseModel):
     fen: str
     depth: int
     lines: list[EngineLineResponse]
+
+
+class RepertoireRequest(BaseModel):
+    name: str
+    lines: list[list[str]]
+    """Each line: UCI moves from the start position."""
+
+
+class RepertoireResponse(RepertoireRequest):
+    id: str
+    created_at: datetime
+    updated_at: datetime

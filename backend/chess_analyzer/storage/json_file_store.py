@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from chess_analyzer.domain import TrainingResult
+from chess_analyzer.domain import Repertoire, TrainingResult
 from chess_analyzer.storage.memory_store import InMemoryProfileStore
 
 DEFAULT_PROFILE_FILE = Path(__file__).resolve().parents[2] / ".local" / "profile.json"
@@ -26,6 +26,12 @@ class JsonFileProfileStore(InMemoryProfileStore):
                 TrainingResult(**{**item, "finished_at": datetime.fromisoformat(item["finished_at"])})
                 for item in data.get("results", [])
             ]
+            for item in data.get("repertoires", []):
+                repertoire = Repertoire(
+                    item["id"], item["name"], tuple(tuple(line) for line in item["lines"]),
+                    datetime.fromisoformat(item["created_at"]), datetime.fromisoformat(item["updated_at"]),
+                )
+                self._repertoires[repertoire.id] = repertoire
 
     def save_settings(self, settings: dict[str, Any]) -> None:
         super().save_settings(settings)
@@ -43,11 +49,24 @@ class JsonFileProfileStore(InMemoryProfileStore):
         super().add_result(result)
         self._write()
 
+    def save_repertoire(self, repertoire: Repertoire) -> None:
+        super().save_repertoire(repertoire)
+        self._write()
+
+    def delete_repertoire(self, repertoire_id: str) -> None:
+        super().delete_repertoire(repertoire_id)
+        self._write()
+
     def _write(self) -> None:
         data = {
             "settings": self._settings,
             "favorites": self._favorites,
             "results": [{**asdict(result), "finished_at": result.finished_at.isoformat()} for result in self._results],
+            "repertoires": [
+                {"id": item.id, "name": item.name, "lines": [list(line) for line in item.lines],
+                 "created_at": item.created_at.isoformat(), "updated_at": item.updated_at.isoformat()}
+                for item in self._repertoires.values()
+            ],
         }
         self._path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self._path.with_suffix(".tmp")

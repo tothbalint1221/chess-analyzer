@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from typing import Any
 
-from chess_analyzer.domain import TrainingResult
+from chess_analyzer.domain import Repertoire, TrainingResult
 
 LOCAL_PROFILE = "local"
 FAVORITE_KINDS = ("opening:", "variation:", "line:")
@@ -15,7 +15,7 @@ def check_favorite_key(key: str) -> None:
 
 
 class ProfileStore(ABC):
-    """Everything saved for one profile: settings, favorites and training results."""
+    """Everything saved for one profile: settings, favorites, training results and repertoires."""
 
     @abstractmethod
     def settings(self) -> dict[str, Any] | None:
@@ -40,3 +40,15 @@ class ProfileStore(ABC):
 
     @abstractmethod
     def results(self) -> list[TrainingResult]: ...
+
+    @abstractmethod
+    def repertoires(self) -> list[Repertoire]:
+        """In the order they were created."""
+
+    @abstractmethod
+    def save_repertoire(self, repertoire: Repertoire) -> None:
+        """Adds it, or replaces the one with the same id."""
+
+    @abstractmethod
+    def delete_repertoire(self, repertoire_id: str) -> None:
+        """Deleting one that is not there changes nothing."""

@@ -14,6 +14,8 @@ class Opening:
     id: str
     name: str
     lines: tuple[Line, ...]
+    custom: bool = False
+    """True for the player's own repertoire, False for the catalog."""
 
     def __post_init__(self) -> None:
         if not self.id:

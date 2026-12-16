@@ -5,7 +5,8 @@ from chess_analyzer.analysis import Engine, OpeningRecognizer
 from chess_analyzer.analysis.stockfish_engine import create_engine
 from chess_analyzer.facade.game_api import GameApi
 from chess_analyzer.openings import LichessTsvOpeningRepository
-from chess_analyzer.services import AnalysisService, OpeningService, ProfileService, TrainingService
+from chess_analyzer.openings.repertoire_repository import CompositeOpeningRepository, RepertoireOpeningRepository
+from chess_analyzer.services import AnalysisService, OpeningService, ProfileService, RepertoireService, TrainingService
 from chess_analyzer.storage import JsonFileProfileStore, ProfileStore
 from chess_analyzer.training import BookBot
 
@@ -24,11 +25,14 @@ def create_profile_store() -> ProfileStore:
 
 def create_game_api(store: ProfileStore | None = None, engine: Engine | None = None) -> GameApi:
     """Builds the GameApi with today's parts. A new part (explorer bot, accounts, ...) is a change here only."""
-    repository = LichessTsvOpeningRepository()
+    catalog = LichessTsvOpeningRepository()
     store = store or create_profile_store()
+    recognizer = OpeningRecognizer(catalog)  # names positions from the catalog only, never from a repertoire
+    openings = CompositeOpeningRepository(catalog, RepertoireOpeningRepository(store, recognizer))
     return GameApi(
-        OpeningService(repository),
-        TrainingService(repository, BookBot(), store),
+        OpeningService(openings),
+        TrainingService(openings, BookBot(), store),
         ProfileService(store),
-        AnalysisService(OpeningRecognizer(repository), engine or create_engine()),
+        AnalysisService(recognizer, engine or create_engine()),
+        RepertoireService(store),
     )

@@ -26,14 +26,16 @@ from chess_analyzer.api.models import (
     OpeningSummary,
     ProfileResponse,
     RecognizedOpeningResponse,
+    RepertoireRequest,
+    RepertoireResponse,
     StartRequest,
     StartResponse,
     StatsResponse,
 )
-from chess_analyzer.domain import UnknownLineError
+from chess_analyzer.domain import Repertoire, UnknownLineError
 from chess_analyzer.facade import create_game_api
 from chess_analyzer.openings import UnknownOpeningError
-from chess_analyzer.services import UnknownSessionError
+from chess_analyzer.services import InvalidRepertoireError, UnknownRepertoireError, UnknownSessionError
 
 
 @asynccontextmanager
@@ -50,6 +52,7 @@ game = create_game_api()
 @app.exception_handler(UnknownOpeningError)
 @app.exception_handler(UnknownLineError)
 @app.exception_handler(UnknownSessionError)
+@app.exception_handler(UnknownRepertoireError)
 async def not_found(request: Request, error: KeyError) -> JSONResponse:
     return JSONResponse(status_code=404, content={"detail": error.args[0]})
 
@@ -62,6 +65,11 @@ async def engine_unavailable(request: Request, error: EngineUnavailableError) ->
 @app.exception_handler(AnalysisSupersededError)
 async def superseded(request: Request, error: AnalysisSupersededError) -> JSONResponse:
     return JSONResponse(status_code=409, content={"detail": str(error)})
+
+
+@app.exception_handler(InvalidRepertoireError)
+async def invalid_repertoire(request: Request, error: InvalidRepertoireError) -> JSONResponse:
+    return JSONResponse(status_code=422, content={"detail": str(error)})
 
 
 @app.exception_handler(ValueError)
@@ -81,6 +89,7 @@ async def openings() -> list[OpeningSummary]:
                 )
                 for line in opening.lines
             ],
+            custom=opening.custom,
         )
         for opening in game.openings()
     ]
@@ -105,6 +114,7 @@ async def opening_detail(opening_id: str) -> OpeningDetail:
             )
             for line in opening.lines
         ],
+        custom=opening.custom,
     )
 
 
@@ -173,6 +183,37 @@ def evaluate(body: EvaluateRequest) -> EvaluationResponse:
         depth=evaluation.depth,
         lines=[EngineLineResponse(score_cp=line.score_cp, mate=line.mate, moves=list(line.moves)) for line in evaluation.lines],
     )
+
+
+def repertoire_response(repertoire: Repertoire) -> RepertoireResponse:
+    return RepertoireResponse(
+        id=repertoire.id,
+        name=repertoire.name,
+        lines=[list(line) for line in repertoire.lines],
+        created_at=repertoire.created_at,
+        updated_at=repertoire.updated_at,
+    )
+
+
+@app.get("/api/repertoires")
+async def repertoires() -> list[RepertoireResponse]:
+    return [repertoire_response(repertoire) for repertoire in game.repertoires()]
+
+
+@app.post("/api/repertoires", status_code=201)
+async def create_repertoire(body: RepertoireRequest) -> RepertoireResponse:
+    return repertoire_response(game.create_repertoire(body.name, body.lines))
+
+
+@app.put("/api/repertoires/{repertoire_id}")
+async def update_repertoire(repertoire_id: str, body: RepertoireRequest) -> RepertoireResponse:
+    return repertoire_response(game.update_repertoire(repertoire_id, body.name, body.lines))
+
+
+@app.delete("/api/repertoires/{repertoire_id}", status_code=204)
+async def delete_repertoire(repertoire_id: str) -> Response:
+    game.delete_repertoire(repertoire_id)
+    return Response(status_code=204)
 
 
 # The Docker image puts the frontend build next to the package; plain uvicorn has none and skips this.

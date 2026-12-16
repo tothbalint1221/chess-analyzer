@@ -1,11 +1,12 @@
 from typing import Any
 
-from chess_analyzer.domain import Evaluation, LineStats, MoveResult, Opening, RecognizedOpening
+from chess_analyzer.domain import Evaluation, LineStats, MoveResult, Opening, RecognizedOpening, Repertoire
 from chess_analyzer.services import (
     AnalysisService,
     OpeningService,
     Profile,
     ProfileService,
+    RepertoireService,
     TrainingService,
     TrainingStart,
 )
@@ -15,12 +16,18 @@ class GameApi:
     """The only thing the API layer calls. No logic here: every method hands off to a service."""
 
     def __init__(
-        self, openings: OpeningService, training: TrainingService, profile: ProfileService, analysis: AnalysisService
+        self,
+        openings: OpeningService,
+        training: TrainingService,
+        profile: ProfileService,
+        analysis: AnalysisService,
+        repertoires: RepertoireService,
     ) -> None:
         self._openings = openings
         self._training = training
         self._profile = profile
         self._analysis = analysis
+        self._repertoires = repertoires
 
     def openings(self) -> list[Opening]:
         return self._openings.all()
@@ -60,6 +67,18 @@ class GameApi:
 
     def evaluate(self, fen: str, lines: int, depth: int) -> Evaluation:
         return self._analysis.evaluate(fen, lines, depth)
+
+    def repertoires(self) -> list[Repertoire]:
+        return self._repertoires.all()
+
+    def create_repertoire(self, name: str, lines: list[list[str]]) -> Repertoire:
+        return self._repertoires.create(name, lines)
+
+    def update_repertoire(self, repertoire_id: str, name: str, lines: list[list[str]]) -> Repertoire:
+        return self._repertoires.update(repertoire_id, name, lines)
+
+    def delete_repertoire(self, repertoire_id: str) -> None:
+        self._repertoires.delete(repertoire_id)
 
     def close(self) -> None:
         """Frees the engine process when the server stops."""

@@ -4,7 +4,7 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Jsonb
 
-from chess_analyzer.domain import TrainingResult
+from chess_analyzer.domain import Repertoire, TrainingResult
 from chess_analyzer.storage.profile_store import LOCAL_PROFILE, ProfileStore
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
@@ -74,3 +74,27 @@ class PostgresProfileStore(ProfileStore):
             (self._profile,),
         )
         return [TrainingResult(*row) for row in rows]
+
+    def repertoires(self) -> list[Repertoire]:
+        rows = self._connection.execute(
+            """SELECT id, name, lines, created_at, updated_at FROM repertoires
+               WHERE profile_id = %s ORDER BY created_at, id""",
+            (self._profile,),
+        )
+        return [Repertoire(id, name, tuple(tuple(line) for line in lines), created, updated)
+                for id, name, lines, created, updated in rows]
+
+    def save_repertoire(self, repertoire: Repertoire) -> None:
+        self._connection.execute(
+            """INSERT INTO repertoires (profile_id, id, name, lines, created_at, updated_at)
+               VALUES (%s, %s, %s, %s, %s, %s)
+               ON CONFLICT (profile_id, id) DO UPDATE SET name = EXCLUDED.name, lines = EXCLUDED.lines,
+               updated_at = EXCLUDED.updated_at""",
+            (self._profile, repertoire.id, repertoire.name, Jsonb([list(line) for line in repertoire.lines]),
+             repertoire.created_at, repertoire.updated_at),
+        )
+
+    def delete_repertoire(self, repertoire_id: str) -> None:
+        self._connection.execute(
+            "DELETE FROM repertoires WHERE profile_id = %s AND id = %s", (self._profile, repertoire_id)
+        )

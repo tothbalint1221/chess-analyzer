@@ -1,6 +1,6 @@
 from typing import Any
 
-from chess_analyzer.domain import TrainingResult
+from chess_analyzer.domain import Repertoire, TrainingResult
 from chess_analyzer.storage.profile_store import ProfileStore
 
 
@@ -11,6 +11,7 @@ class InMemoryProfileStore(ProfileStore):
         self._settings: dict[str, Any] | None = None
         self._favorites: list[str] = []
         self._results: list[TrainingResult] = []
+        self._repertoires: dict[str, Repertoire] = {}
 
     def settings(self) -> dict[str, Any] | None:
         return self._settings
@@ -34,3 +35,12 @@ class InMemoryProfileStore(ProfileStore):
 
     def results(self) -> list[TrainingResult]:
         return list(self._results)
+
+    def repertoires(self) -> list[Repertoire]:
+        return list(self._repertoires.values())
+
+    def save_repertoire(self, repertoire: Repertoire) -> None:
+        self._repertoires[repertoire.id] = repertoire
+
+    def delete_repertoire(self, repertoire_id: str) -> None:
+        self._repertoires.pop(repertoire_id, None)

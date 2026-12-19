@@ -1,6 +1,6 @@
 import chess
 
-from chess_analyzer.analysis import Engine, OpeningRecognizer
+from chess_analyzer.analysis import AnalysisTree, Engine, OpeningRecognizer, parse_analysis
 from chess_analyzer.domain import Evaluation, RecognizedOpening
 
 MAX_LINES = 5
@@ -34,6 +34,10 @@ class AnalysisService:
         if board.is_game_over():
             return Evaluation(board.fen(), 0, ())
         return self._engine.evaluate(board.fen(), lines, depth)
+
+    def load(self, text: str) -> AnalysisTree:
+        """A PGN with its side lines and comments, or a FEN. InvalidPgnError says what is wrong."""
+        return parse_analysis(text)
 
     def close(self) -> None:
         self._engine.close()

@@ -1,5 +1,7 @@
 from typing import Any
 
+from chess_analyzer.analysis import AnalysisTree
+
 from chess_analyzer.domain import (
     Evaluation,
     Game,
@@ -85,6 +87,9 @@ class GameApi:
 
     def engine_name(self) -> str | None:
         return self._analysis.engine_name()
+
+    def load_analysis(self, text: str) -> AnalysisTree:
+        return self._analysis.load(text)
 
     def evaluate(self, fen: str, lines: int, depth: int) -> Evaluation:
         return self._analysis.evaluate(fen, lines, depth)

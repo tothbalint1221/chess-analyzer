@@ -243,3 +243,24 @@ class ReviewResponse(BaseModel):
     rules: str
     moves: list[ReviewedMoveResponse]
     accuracy: AccuracyResponse | None
+
+
+class LoadRequest(BaseModel):
+    text: str
+    """A PGN (the first game is read) or a FEN, at most 1 MB."""
+
+
+class TreeMoveResponse(BaseModel):
+    uci: str
+    san: str
+    comment: str | None
+    variations: list[list["TreeMoveResponse"]]
+    """Lines played instead of this move, each a list of moves like the main line."""
+
+
+class LoadResponse(BaseModel):
+    start_fen: str
+    headers: dict[str, str]
+    moves: list[TreeMoveResponse]
+    """The main line."""
+    has_more: bool

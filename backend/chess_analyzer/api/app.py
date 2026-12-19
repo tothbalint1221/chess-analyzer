@@ -8,7 +8,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from chess_analyzer.analysis import AnalysisSupersededError, EngineUnavailableError
+from chess_analyzer.analysis import AnalysisSupersededError, EngineUnavailableError, InvalidPgnError, TreeMove
 from chess_analyzer.api.models import (
     EngineLineResponse,
     EngineResponse,
@@ -20,6 +20,8 @@ from chess_analyzer.api.models import (
     HintResponse,
     ImportRequest,
     ImportResponse,
+    LoadRequest,
+    LoadResponse,
     QueuedResponse,
     LineStatsResponse,
     LineDetail,
@@ -44,6 +46,7 @@ from chess_analyzer.api.models import (
     StartRequest,
     StartResponse,
     StatsResponse,
+    TreeMoveResponse,
 )
 from chess_analyzer.domain import Game, Repertoire, UnknownLineError
 from chess_analyzer.explorer import ExplorerUnavailableError
@@ -105,6 +108,7 @@ async def superseded(request: Request, error: AnalysisSupersededError) -> JSONRe
 
 @app.exception_handler(InvalidRepertoireError)
 @app.exception_handler(InvalidGameRequestError)
+@app.exception_handler(InvalidPgnError)
 async def unprocessable(request: Request, error: ValueError) -> JSONResponse:
     return JSONResponse(status_code=422, content={"detail": str(error)})
 
@@ -209,6 +213,20 @@ async def recognize_opening(body: OpeningRequest) -> OpeningResponse:
 async def engine() -> EngineResponse:
     name = game.engine_name()
     return EngineResponse(available=name is not None, name=name)
+
+
+def tree_move_response(move: TreeMove) -> TreeMoveResponse:
+    return TreeMoveResponse(
+        uci=move.uci, san=move.san, comment=move.comment,
+        variations=[[tree_move_response(item) for item in variation] for variation in move.variations],
+    )
+
+
+@app.post("/api/analysis/pgn")
+async def load_analysis(body: LoadRequest) -> LoadResponse:
+    tree = game.load_analysis(body.text)
+    return LoadResponse(start_fen=tree.start_fen, headers=tree.headers,
+                        moves=[tree_move_response(move) for move in tree.moves], has_more=tree.has_more)
 
 
 @app.post("/api/analysis/evaluate")

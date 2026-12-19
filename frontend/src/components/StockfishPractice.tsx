@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Chess } from 'chess.js'
 import { ArrowLeft } from 'lucide-react'
 import type { AnalysisApiClient, Color } from '../api'
-import { judgeMove, engineReply } from '../analysis/engineContinuation'
+import { EngineContinuation, type Continuation } from '../analysis'
 import type { Settings } from '../settings'
 import { soundForMove, useSound } from '../sound'
 import { BoardFrame } from './BoardFrame'
@@ -40,6 +40,7 @@ export function StockfishPractice({ api, training, active, settings, orientation
   const bot = !over && board.turn() !== color[0]
   const busy = !failed && (bot || !!attempt)
   const depth = settings.engine.depth
+  const continuation = useMemo<Continuation>(() => new EngineContinuation(api, depth), [api, depth])
   const status = message || (over ? board.isCheckmate() ? 'Checkmate' : 'Draw'
     : bot ? 'Stockfish to move' : attempt ? 'Checking move…' : 'Your turn')
 
@@ -55,7 +56,7 @@ export function StockfishPractice({ api, training, active, settings, orientation
     async function evaluate() {
       try {
         if (attempt) {
-          const result = await judgeMove(api, fen, attempt.uci, depth)
+          const result = await continuation.judge(fen, attempt.uci)
           if (cancelled) return
           setAttempt(undefined)
           if (!result.accepted) {
@@ -67,7 +68,7 @@ export function StockfishPractice({ api, training, active, settings, orientation
           setMoves([...moves, new Chess(fen).move(attempt.uci).san])
           playSound(soundForMove(fen, attempt.uci))
         } else {
-          const reply = await engineReply(api, fen, depth)
+          const reply = await continuation.reply(fen)
           if (cancelled) return
           if (!reply) { setFailed(true); setMessage('No engine reply available.'); return }
           const san = new Chess(fen).move(reply).san
@@ -86,7 +87,7 @@ export function StockfishPractice({ api, training, active, settings, orientation
     }
     void evaluate()
     return () => { cancelled = true; window.clearTimeout(timer) }
-  }, [api, active, attempt, board, bot, depth, failed, moves, playSound, ready])
+  }, [active, attempt, board, bot, continuation, failed, moves, playSound, ready])
 
   function play(uci: string, end: number) {
     const next = new Chess(board.fen())

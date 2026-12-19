@@ -2,4 +2,5 @@ export { addMove, addMoves, createTree, currentLine, last, next, pathTo, ROOT, s
 export { formatScore, whiteShare } from './score'
 export { engineRequest, useEngine, type EngineState } from './useEngine'
 export { useOpening } from './useOpening'
-export { ACCEPTED_LOSS_CP, engineReply, judge, judgeMove, type MoveJudgement } from './engineContinuation'
+export { ACCEPTED_LOSS_CP, EngineContinuation, judge, type MoveJudgement } from './engineContinuation'
+export type { Continuation } from './Continuation'

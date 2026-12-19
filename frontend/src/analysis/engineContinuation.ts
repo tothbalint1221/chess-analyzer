@@ -1,4 +1,5 @@
 import type { AnalysisApiClient, EngineLine, Evaluation } from '../api'
+import type { Continuation } from './Continuation'
 
 /** A move is accepted when it is among the engine's candidates and at most this much worse than the best. */
 export const ACCEPTED_LOSS_CP = 50
@@ -35,14 +36,15 @@ export function judge(evaluation: Evaluation, uci: string): MoveJudgement {
   return { accepted: loss <= ACCEPTED_LOSS_CP, best: bestMove, loss }
 }
 
-/** Asks the engine for its candidates in `fen` and judges the player's move `uci`.
- *  Rejects like AnalysisApiClient.evaluate (409 when replaced, 503 without an engine). */
-export async function judgeMove(api: AnalysisApiClient, fen: string, uci: string, depth: number): Promise<MoveJudgement> {
-  return judge(await api.evaluate({ fen, lines: CANDIDATES, depth }), uci)
-}
+export class EngineContinuation implements Continuation {
+  constructor(private readonly api: Pick<AnalysisApiClient, 'evaluate'>, private readonly depth: number) {}
 
-/** The engine's best move in `fen`, or null when the game is over. */
-export async function engineReply(api: AnalysisApiClient, fen: string, depth: number): Promise<string | null> {
-  const evaluation = await api.evaluate({ fen, lines: 1, depth })
-  return evaluation.lines[0]?.moves[0] ?? null
+  async judge(fen: string, move: string): Promise<MoveJudgement> {
+    return judge(await this.api.evaluate({ fen, lines: CANDIDATES, depth: this.depth }), move)
+  }
+
+  async reply(fen: string): Promise<string | null> {
+    const evaluation = await this.api.evaluate({ fen, lines: 1, depth: this.depth })
+    return evaluation.lines[0]?.moves[0] ?? null
+  }
 }

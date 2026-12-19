@@ -5,14 +5,8 @@ import { LineTree } from '../components/LineTree'
 import { branches, movesOf, notation, OpeningIndex } from '../training/catalog'
 import { Favorites, type PickerProfile } from '../training/Favorites'
 import { FavoriteButton } from '../components/FavoriteButton'
+import type { TrainingNames } from '../training/types'
 import './picker.css'
-
-export interface TrainingNames {
-  opening: string
-  line: string
-  prefix?: string[]
-  group?: OpeningSummary
-}
 
 interface OpeningPickerProps {
   initialSelection?: { openingId: string; lineId?: string }

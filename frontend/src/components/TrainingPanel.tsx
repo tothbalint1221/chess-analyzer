@@ -1,20 +1,7 @@
 import { ArrowLeft, RotateCcw, CircleCheck, Info, Eye, EyeOff } from 'lucide-react'
-import type { StartRequest, StartResponse } from '../api'
-
-import type { TrainingNames } from '../pages/OpeningPicker'
+import type { Training } from '../training/types'
 import { FinishControls } from './FinishControls'
 import type { LineRef, NeighbourLines } from '../training'
-
-export interface Training {
-  settings: StartRequest
-  names: TrainingNames
-  state: StartResponse
-  moves: string[]
-  lastMove?: string
-  feedback?: string
-  hint?: string
-  hintName?: string
-}
 
 interface Props {
   training: Training

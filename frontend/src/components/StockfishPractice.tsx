@@ -7,7 +7,7 @@ import type { Settings } from '../settings'
 import { soundForMove, useSound } from '../sound'
 import { BoardFrame } from './BoardFrame'
 import { Board } from './Board'
-import type { Training } from './TrainingPanel'
+import type { Training } from '../training/types'
 
 interface Props {
   api: AnalysisApiClient

@@ -7,7 +7,7 @@ from itertools import count
 from chess_analyzer.domain import MoveResult, TrainingResult
 from chess_analyzer.domain.training_session import TrainingSession
 from chess_analyzer.openings import OpeningRepository
-from chess_analyzer.storage import ProfileStore
+from chess_analyzer.storage import ResultStore
 from chess_analyzer.training import MoveProvider
 
 
@@ -60,7 +60,7 @@ class TrainingService:
     """Runs opening training sessions: checks the user's moves and plays the bot's answers.
     Sessions live in memory; a finished run is saved once to the profile store, if there is one."""
 
-    def __init__(self, repository: OpeningRepository, provider: MoveProvider, store: ProfileStore | None = None) -> None:
+    def __init__(self, repository: OpeningRepository, provider: MoveProvider, store: ResultStore | None = None) -> None:
         self._repository = repository
         self._provider = provider
         self._store = store

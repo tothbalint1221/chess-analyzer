@@ -15,7 +15,9 @@ In the project root, create a private `.env` file with one line, `DATABASE_URL=`
 by the full PostgreSQL connection string from Neon. Keep the SSL options. Git ignores
 this file. Never put the connection string in the frontend.
 
-Start the backend with `.\start-neon.ps1`. The first run creates the application tables
+Start the backend with `.\start-neon.ps1`. If PowerShell refuses to run scripts on your
+machine, run `powershell -ExecutionPolicy Bypass -File .\start-neon.ps1` instead; it allows
+this one run only and changes no setting. The first run creates the application tables
 and a default profile in the selected database. It leaves local JSON data untouched.
 All installations connected to this database share that profile.
 

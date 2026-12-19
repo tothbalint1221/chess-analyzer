@@ -7,7 +7,8 @@ import { Board } from '../components/Board'
 import { whiteShare } from '../analysis'
 import { ReviewControls } from './ReviewControls'
 import { useGameReview } from './useGameReview'
-import { advance, marks, replay, running, score, statusText, type Position } from './review'
+import { advance, replay, running, score, statusText, type Position } from './review'
+import { BoardBadge, MoveBadge } from './MoveLabels'
 
 interface Props {
   api: GamesApiClient
@@ -111,7 +112,10 @@ function Replay({ game, review, settings, onAnalyze, children }: Pick<Props, 'se
   return <div className="game-replay">
     <div className="replay-board">
       {player(other)}
-      <Board fen={position.fen} orientation={orientation} settings={settings} lastMove={position.uci || undefined} onMove={play}/>
+      <div className="review-board-position">
+        <Board fen={position.fen} orientation={orientation} settings={settings} lastMove={position.uci || undefined} onMove={play}/>
+        {settings.showMoveLabels && !variation.length && detail && <BoardBadge move={detail} orientation={orientation}/>}
+      </div>
       {player(orientation)}
       <div className="game-nav">
         <button aria-label="First position" disabled={!ply && !variation.length} onClick={() => go(0)}><ChevronFirst/></button>
@@ -147,7 +151,7 @@ function Replay({ game, review, settings, onAnalyze, children }: Pick<Props, 'se
         {variation.length ? <><b>Variation · {variation.map(p => p.san).join(' ')}</b>
           <button onClick={() => go(returnPly.current)}>Return to game</button></>
           : detail ? <>
-            <b data-label={detail.label}>{detail.san} {marks[detail.label]} · {detail.label}</b>
+            <strong>{detail.san} <MoveBadge label={detail.label}/> · {detail.label}</strong>
             <span>{score(detail.before)} → {score(detail.after)}</span>
             {best && <button onClick={() => { returnPly.current = ply; setPly(ply - 1); setVariation([best]) }}>Try {best.san}</button>}
           </> : <span>{ply ? position.san : 'Starting position'} · Select a move or use ← →</span>}
@@ -158,7 +162,7 @@ function Replay({ game, review, settings, onAnalyze, children }: Pick<Props, 'se
           return <button key={i} style={{ gridColumn: p.turn === 'w' ? 1 : 2 }}
             ref={ply === i + 1 ? current : null} aria-current={ply === i + 1} onClick={() => go(i + 1)}>
             <small>{p.number}{p.turn === 'w' ? '.' : '…'}</small>{p.san}
-            {label && <b data-label={label} title={label} aria-label={label}>{marks[label]}</b>}
+            {label && <MoveBadge label={label}/>}
           </button>
         })}
       </div>

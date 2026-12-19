@@ -1,6 +1,6 @@
 import { Chess, DEFAULT_POSITION } from 'chess.js'
 import { ApiError } from '../api'
-import type { ReviewStatus, SavedGame, ReviewedMove, ReviewScore } from '../api/GamesApiClient'
+import type { ReviewStatus, SavedGame, ReviewScore } from '../api/GamesApiClient'
 
 export function gameError(e: unknown) {
   if (e instanceof ApiError) {
@@ -30,11 +30,6 @@ export function score(value: ReviewScore) {
   if (value.mate != null) return (value.mate < 0 ? '−' : '') + 'M' + Math.abs(value.mate)
   if (value.cp == null) return '—'
   return (value.cp > 0 ? '+' : '') + (value.cp / 100).toFixed(2)
-}
-
-export const marks: Record<ReviewedMove['label'], string> = {
-  brilliant: '!!', great: '!', best: '★', excellent: '✓', good: '✓', book: '◇',
-  inaccuracy: '?!', mistake: '?', miss: '×', blunder: '??',
 }
 
 export interface Position {

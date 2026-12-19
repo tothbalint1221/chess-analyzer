@@ -38,7 +38,8 @@ test('import defaults to Rapid, review a mistake and explore the best move witho
     buttons.find(b => b.textContent === label || b.getAttribute('aria-label') === label)!.click()
   })
   try {
-    await act(async () => root.render(<GamesPage api={api} settings={DEFAULT_SETTINGS} onAnalyze={open}/>))
+    const settings = { ...DEFAULT_SETTINGS, reviewRules: 'lichess' as const }
+    await act(async () => root.render(<GamesPage api={api} settings={settings} onAnalyze={open}/>))
     const input = container.querySelector<HTMLInputElement>('.game-import input')!
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Alice')
@@ -49,9 +50,12 @@ test('import defaults to Rapid, review a mistake and explore the best move witho
     expect(request).toHaveBeenCalledWith({ source: 'chesscom', username: 'Alice', time_classes: ['rapid'], limit: 10 })
     await click('Open game')
     await click('Review game')
+    expect(api.reviewGame).toHaveBeenCalledWith(game.id, expect.objectContaining({ rules: 'lichess' }))
     await click('mistake · 1')
+    expect(container.querySelector('.board-badge')?.textContent).toBe('?')
     expect(container.querySelector('.game-feedback')?.textContent).toContain('mistake')
     await click('Try d4')
+    expect(container.querySelector('.board-badge')).toBeNull()
     await click('Analyze position')
     expect(open).toHaveBeenLastCalledWith(['d2d4'])
     await click('Return to game')

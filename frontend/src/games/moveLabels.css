@@ -1,0 +1,34 @@
+[data-label=brilliant] { --label-color: #087c78 }
+[data-label=great] { --label-color: #2764cf }
+[data-label=best] { --label-color: #33782e }
+[data-label=excellent] { --label-color: #516e27 }
+[data-label=good] { --label-color: #5b6675 }
+[data-label=book] { --label-color: #795939 }
+[data-label=inaccuracy] { --label-color: #896300 }
+[data-label=mistake] { --label-color: #b44d05 }
+[data-label=miss] { --label-color: #9c286c }
+[data-label=blunder] { --label-color: #cf0024 }
+
+.move-badge {
+  display: inline-grid; place-items: center; flex: none;
+  background: var(--label-color); color: white; font: bold 13px/1 system-ui, sans-serif;
+  min-width: 26px; height: 22px; border-radius: 6px;
+}
+.move-label-settings .choices { margin-top: 12px }
+.move-label-settings ul { list-style: none; padding: 0; margin: 14px 0 0 }
+.move-label-settings li {
+  display: flex; align-items: center; gap: 12px; padding: 8px 0;
+  font-size: 14px; color: var(--muted);
+}
+.move-label-settings li + li { border-top: 1px solid var(--border) }
+.move-label-settings strong { color: var(--text); text-transform: capitalize }
+.move-label-settings .move-badge { width: 44px; height: 30px; font-size: 16px }
+.review-board-position { position: relative; container-type: inline-size; isolation: isolate }
+.board-badge {
+  position: absolute; transform: translate(-50%, -50%); pointer-events: none;
+  z-index: 20; display: grid;
+}
+.board-badge .move-badge {
+  min-width: 0; width: 5cqw; height: 5cqw; border-radius: 50%; font-size: 2.45cqw;
+  box-shadow: 0 0 0 1px #fff9, 0 2px 4px #0005;
+}

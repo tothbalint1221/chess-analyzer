@@ -1,3 +1,5 @@
+import type { ReviewOptions } from '../api/GamesApiClient'
+
 export type Theme = 'dark' | 'light' | 'system'
 export type BoardStyleId = 'gray' | 'brown' | 'green' | 'blue' | 'walnut'
 export type PieceSet = 'classic' | 'modern'
@@ -36,6 +38,8 @@ export interface Settings {
   movement: Movement
   /** Play sound cues. The speaker button mutes all of them at once. */
   sound: boolean
+  reviewRules: ReviewOptions['rules']
+  showMoveLabels: boolean
   shortcuts: Shortcuts
   engine: EngineSettings
 }
@@ -50,6 +54,8 @@ export const DEFAULT_SETTINGS: Settings = {
   arrows: true,
   movement: 'jump',
   sound: true,
+  reviewRules: 'chesscom',
+  showMoveLabels: true,
   shortcuts: { flip: 'f', restart: 'r', hint: 'h' },
   engine: { enabled: true, lines: 3, depth: 10, showLines: true, evalBar: true, bestMoveArrow: false },
 }

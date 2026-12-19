@@ -52,6 +52,8 @@ export function normalizeSettings(value: unknown): Settings {
     arrows: bool(saved.arrows, d.arrows),
     movement: oneOf(saved.movement, ['jump', 'slide'] as const, d.movement),
     sound: bool(saved.sound, d.sound),
+    reviewRules: oneOf(saved.reviewRules, ['chesscom', 'lichess'] as const, d.reviewRules),
+    showMoveLabels: bool(saved.showMoveLabels, d.showMoveLabels),
     shortcuts: shortcuts(saved.shortcuts),
     engine: engine(saved.engine),
   }

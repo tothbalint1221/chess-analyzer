@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Check, Moon, Sun, Monitor, RotateCcw } from 'lucide-react'
 import { BOARD_STYLES, DEFAULT_SETTINGS, ENGINE_LIMITS, type EngineSettings, type Settings } from '../settings'
 import { Board } from '../components/Board'
+import { MoveLabelSettings } from '../games/MoveLabels'
 import './analysis.css'
 
 const accents = [
@@ -91,6 +92,7 @@ export function SettingsPage({ settings, update }: Props) {
           <p>Keys on the analysis board: ← → step, ↑ start, ↓ last move, B back to before the engine line.</p>
         </section>
       </div>
+      <div className="settings-column">
       <section className="card board-options">
         <h2>Chessboard</h2>
         <fieldset><legend>Board style</legend>
@@ -114,6 +116,8 @@ export function SettingsPage({ settings, update }: Props) {
               onChange={event => update({ [key]: event.target.checked })} />
           </label>)}
       </section>
+      <MoveLabelSettings settings={settings} update={update}/>
+      </div>
     </div>
     <button className="reset" onClick={() => update(DEFAULT_SETTINGS)}><RotateCcw size={16}/> Restore defaults</button>
   </section>

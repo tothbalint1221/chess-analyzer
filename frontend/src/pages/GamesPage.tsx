@@ -32,7 +32,8 @@ export function GamesPage({ api, settings, onAnalyze }: {
   const [version, reload] = useState(0)
   const [list, setList] = useState<GameList>()
   const [selected, select] = useState<string>()
-  const [options, change] = useState<ReviewOptions>({ depth: settings.engine.depth, rules: 'chesscom' })
+  const [overrides, change] = useState<ReviewOptions>()
+  const options = overrides ?? { depth: settings.engine.depth, rules: settings.reviewRules }
   const [notice, setNotice] = useState('')
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState(false)

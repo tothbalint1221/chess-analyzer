@@ -79,11 +79,7 @@
 .review-moves button { background: transparent; justify-content: start; padding: 7px; gap: 6px; border: 1px solid transparent }
 .review-moves small { color: var(--muted); font-weight: normal }
 .review-moves b { margin-left: auto }
-.games-page [data-label] { color: color-mix(in srgb, #299264 80%, var(--text)) }
-.games-page :is([data-label=brilliant],[data-label=great]) { color: color-mix(in srgb, #148fcc 85%, var(--text)) }
-.games-page :is([data-label=book],[data-label=good]) { color: var(--muted) }
-.games-page :is([data-label=inaccuracy],[data-label=mistake]) { color: var(--warning) }
-.games-page :is([data-label=blunder],[data-label=miss]) { color: color-mix(in srgb, #ea414d 80%, var(--text)) }
+.game-highlights [data-label] { color: color-mix(in srgb, var(--label-color) 60%, var(--text)) }
 @media (max-width: 990px), (min-width:1040px) and (max-width:1190px) {
   .game-row { grid-template-columns: minmax(0,1fr) auto auto }
   .game-row svg, .game-meta { display: none }

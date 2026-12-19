@@ -19,6 +19,7 @@ import { useProfile } from './settings/useProfile'
 import { StatsPage } from './pages/StatsPage'
 import { RepertoirePage } from './pages/RepertoirePage'
 import { AnalysisPage } from './pages/AnalysisPage'
+import { GamesPage } from './pages/GamesPage'
 import './style.css'
 import './profile.css'
 
@@ -119,6 +120,7 @@ export function App() {
           refreshCatalog(id)
         }}/>}
       {page === 'settings' && <SettingsPage settings={settings} update={update} />}
+      {page === 'games' && <GamesPage api={api} settings={settings} onAnalyze={openAnalysis}/>}
       <div hidden={page !== 'analysis'}>
         <AnalysisPage editing={editing} onDirty={setDirty} onReset={() => setEditing(undefined)}
           onSaved={item => { setEditing(item); refreshCatalog(item.id) }}

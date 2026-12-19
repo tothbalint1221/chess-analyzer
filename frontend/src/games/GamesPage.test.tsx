@@ -1,0 +1,66 @@
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { DEFAULT_POSITION } from 'chess.js'
+import { expect, test, vi } from 'vitest'
+import { HttpApiClient } from '../api'
+import type { SavedGame } from '../api/GamesApiClient'
+import { DEFAULT_SETTINGS } from '../settings'
+import { GamesPage } from '../pages/GamesPage'
+import { replay } from './review'
+
+test('replay keeps the side and move number from PGN starting positions', () => {
+  const [, move] = replay({ start_fen: '8/8/8/8/8/8/2p2K2/7k b - - 0 42', moves: ['c2c1n'] })
+  expect(move).toMatchObject({ san: 'c1=N', number: 42, turn: 'b' })
+})
+
+test('import defaults to Rapid, review a mistake and explore the best move without changing the game', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('scrollTo', vi.fn())
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  const open = vi.fn()
+  const game: SavedGame = { id: 'a', moves: ['e2e4', 'e7e5'], start_fen: DEFAULT_POSITION, white: 'Alice', black: 'Bob',
+    source: 'chesscom', pgn: '1. e4 e5 *', white_elo: null, black_elo: null, user_color: 'white', played_at: null,
+    opening: null, plies: 2, review: null, result: '*', time_class: 'rapid' }
+  const api = new HttpApiClient()
+  const list = vi.spyOn(api, 'listGames').mockResolvedValue({ games: [], total: 0 })
+  const request = vi.spyOn(api, 'importGames').mockResolvedValue({ imported: 1, skipped: 0, games: [game] })
+  vi.spyOn(api, 'getGame').mockImplementation(async () => ({ ...game, review: reviewed ? review : null }))
+  let reviewed = false
+  const review = { status: 'done' as const, progress: 1, depth: 10, rules: 'chesscom' as const, accuracy: null,
+    moves: [{ ply: 1, uci: 'e2e4', san: 'e4', best: 'd2d4', label: 'mistake' as const,
+      before: { cp: 10, mate: null }, after: { cp: -100, mate: null } }] }
+  vi.spyOn(api, 'reviewGame').mockImplementation(async () => { reviewed = true; return review })
+  vi.spyOn(api, 'getReview').mockResolvedValue(review)
+  const click = async (label: string) => act(async () => {
+    const buttons = [...container.querySelectorAll('button')]
+    buttons.find(b => b.textContent === label || b.getAttribute('aria-label') === label)!.click()
+  })
+  try {
+    await act(async () => root.render(<GamesPage api={api} settings={DEFAULT_SETTINGS} onAnalyze={open}/>))
+    const input = container.querySelector<HTMLInputElement>('.game-import input')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Alice')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    list.mockResolvedValue({ games: [game], total: 1 })
+    await act(async () => { container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
+    expect(request).toHaveBeenCalledWith({ source: 'chesscom', username: 'Alice', time_classes: ['rapid'], limit: 10 })
+    await click('Open game')
+    await click('Review game')
+    await click('mistake · 1')
+    expect(container.querySelector('.game-feedback')?.textContent).toContain('mistake')
+    await click('Try d4')
+    await click('Analyze position')
+    expect(open).toHaveBeenLastCalledWith(['d2d4'])
+    await click('Return to game')
+    expect(container.querySelector('.game-feedback')?.textContent).toContain('mistake')
+    await click('Last move')
+    await click('Analyze position')
+    expect(open).toHaveBeenLastCalledWith(game.moves)
+  } finally {
+    await act(async () => root.unmount())
+    vi.unstubAllGlobals()
+  }
+})

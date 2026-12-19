@@ -1,6 +1,7 @@
 import type { AnalysisApiClient } from './AnalysisApiClient'
 import type { MastersApiClient, MastersPosition } from './MastersApiClient'
 import type { ApiClient } from './ApiClient'
+import type { GamesApiClient, GameImport, GameList, GameReview, ImportResult, ReviewOptions, ReviewStatus, SavedGame } from './GamesApiClient'
 import type { ProfileApiClient } from './ProfileApiClient'
 import type { RepertoireApiClient } from './RepertoireApiClient'
 import type {
@@ -33,7 +34,7 @@ export class ApiError extends Error {
   }
 }
 
-export class HttpApiClient implements ApiClient, ProfileApiClient, AnalysisApiClient, RepertoireApiClient, MastersApiClient {
+export class HttpApiClient implements ApiClient, ProfileApiClient, AnalysisApiClient, RepertoireApiClient, MastersApiClient, GamesApiClient {
   constructor(
     private readonly baseUrl = '/api',
     private readonly fetchFn: typeof fetch = (...args) => fetch(...args),
@@ -109,6 +110,30 @@ export class HttpApiClient implements ApiClient, ProfileApiClient, AnalysisApiCl
 
   deleteRepertoire(id: string): Promise<void> {
     return this.request('/repertoires/' + encodeURIComponent(id), undefined, 'DELETE')
+  }
+
+  importGames(input: GameImport): Promise<ImportResult> {
+    return this.request('/games/import', input)
+  }
+
+  listGames(limit: number, offset: number): Promise<GameList> {
+    return this.request(`/games?limit=${limit}&offset=${offset}`)
+  }
+
+  getGame(id: string): Promise<SavedGame> {
+    return this.request('/games/' + encodeURIComponent(id))
+  }
+
+  reviewGame(id: string, options: ReviewOptions): Promise<ReviewStatus> {
+    return this.request('/games/' + encodeURIComponent(id) + '/review', options)
+  }
+
+  reviewPending(options: ReviewOptions): Promise<{ queued: number }> {
+    return this.request('/games/review', options)
+  }
+
+  getReview(id: string): Promise<GameReview> {
+    return this.request('/games/' + encodeURIComponent(id) + '/review')
   }
 
   /** GET without a body, POST with one, unless `method` says otherwise. */

@@ -66,3 +66,29 @@ test('playing black waits 450 ms before showing the opening bot move', async () 
     vi.unstubAllGlobals()
   }
 })
+
+test('clicking a Stockfish move stops there and B returns to the original position', async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const line = { moves: ['e2e4', 'e7e5', 'g1f3', 'd8e7', 'f1c4'], score_cp: 20, mate: null }
+  vi.stubGlobal('fetch', async (url: string) => Response.json(url.endsWith('/analysis/evaluate')
+    ? { fen: new Chess().fen(), lines: [line], depth: 10 } : []))
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<App />))
+    await act(async () => { vi.advanceTimersByTime(150) })
+    const moves = container.querySelectorAll<HTMLButtonElement>('.engine-line button')
+    expect(moves[3].textContent).toBe('Qe7')
+    await act(async () => moves[3].click())
+    expect([...container.querySelectorAll('.move')].map(move => move.textContent)).toEqual(['e4', 'e5', 'Nf3', 'Qe7'])
+    expect(container.querySelector('.move[aria-current="true"]')?.textContent).toBe('Qe7')
+    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b' })) })
+    expect(container.querySelector('.move[aria-current="true"]')).toBeNull()
+  } finally {
+    await act(async () => root.unmount())
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  }
+})

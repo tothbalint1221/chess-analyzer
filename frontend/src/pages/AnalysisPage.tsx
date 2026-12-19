@@ -31,7 +31,7 @@ export interface AnalysisPageProps {
 }
 
 /** Engine moves as SAN, for reading. */
-function sanLine(fen: string, moves: string[], count = 10): string {
+function sanLine(fen: string, moves: string[], count = 10): string[] {
   const game = new Chess(fen)
   const words: string[] = []
   for (const uci of moves.slice(0, count)) {
@@ -42,7 +42,7 @@ function sanLine(fen: string, moves: string[], count = 10): string {
       break
     }
   }
-  return words.join(' ')
+  return words
 }
 
 function isTyping(target: EventTarget | null) {
@@ -87,8 +87,8 @@ export function AnalysisPage({ api, settings, onTrain, active, initialMoves, edi
     setCurrent(result.id)
   }, [tree, current, node.fen, play])
 
-  function openLine(line: EngineLine) {
-    const result = addMoves(tree, current, line.moves)
+  function openLine(line: EngineLine, count: number) {
+    const result = addMoves(tree, current, line.moves.slice(0, count))
     setEngineBase(base => base ?? current)
     setTree(result.tree)
     setCurrent(result.id)
@@ -191,9 +191,13 @@ export function AnalysisPage({ api, settings, onTrain, active, initialMoves, edi
             : 'Thinking…'}
         </p>
         {evaluation?.lines.map((engineLine, index) =>
-          <button key={index} className="engine-line" onClick={() => openLine(engineLine)} title="Open this line">
-            <b>{formatScore(engineLine)}</b> <span>{sanLine(node.fen, engineLine.moves)}</span>
-          </button>)}
+          <div key={index} className="engine-line">
+            <b>{formatScore(engineLine)}</b>
+            <div className="engine-line__moves">
+              {sanLine(node.fen, engineLine.moves).map((label, i) =>
+                <button key={i} onClick={() => openLine(engineLine, i + 1)}>{label}</button>)}
+            </div>
+          </div>)}
       </section>}
       {!engine.enabled && <p className="engine-lines__status">Stockfish is turned off in Settings.</p>}
 

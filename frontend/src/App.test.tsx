@@ -41,7 +41,11 @@ test('playing black waits 450 ms before showing the opening bot move', async () 
   const line = { id: 'advance', name: 'Advance', moves: 1, variation: 'Advance', pgn: '1. e4', uci: ['e2e4'], variation_ply: 1 }
   const catalog = [{ id: 'french', name: 'French Defense', lines: [line] }]
   const session = { session_id: 'test', fen: new Chess().move('e4').after, bot_move: 'e2e4', done: true }
-  vi.stubGlobal('fetch', async (url: string) => Response.json(url.endsWith('/openings') ? catalog : url.endsWith('/french') ? catalog[0] : session))
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.endsWith('/engine')) return Response.json({ available: false })
+    if (url.includes('/explorer/masters?')) return Response.json({ reason: 'no_token' }, { status: 503 })
+    return Response.json(url.endsWith('/openings') ? catalog : url.endsWith('/french') ? catalog[0] : session)
+  })
   const container = document.createElement('div')
   const root = createRoot(container)
   try {
@@ -60,6 +64,10 @@ test('playing black waits 450 ms before showing the opening bot move', async () 
       .find(button => button.textContent === 'Openings')!
     await act(async () => trainer.click())
     expect(container.querySelector('.training')?.textContent).toContain('Retry line')
+    const options = container.querySelectorAll<HTMLButtonElement>('.practice-options button')
+    expect([...options].map(button => button.textContent)).toEqual(['Lichess Masters'])
+    await act(async () => options[0].click())
+    expect(container.querySelector('.continue-session .notice')?.textContent).toContain('needs a token')
   } finally {
     await act(async () => root.unmount())
     vi.useRealTimers()

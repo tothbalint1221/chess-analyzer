@@ -1,4 +1,5 @@
 export type { AnalysisApiClient } from './AnalysisApiClient'
+export type { MastersApiClient, MastersPosition } from './MastersApiClient'
 export type { ApiClient } from './ApiClient'
 export { ApiError, HttpApiClient } from './HttpApiClient'
 export { favoriteKey } from './ProfileApiClient'

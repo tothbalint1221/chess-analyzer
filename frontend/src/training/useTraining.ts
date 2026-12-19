@@ -24,6 +24,7 @@ export function useTraining(
   onStart: () => void,
 ) {
   const [canContinue, setCanContinue] = useState(false)
+  const [engineAvailable, setEngineAvailable] = useState(false)
   const [requesting, setBusy] = useState(false)
   const [reply, setReply] = useState<PendingReply>()
   const [neighbours, setNeighbours] = useState<NeighbourLines>({})
@@ -45,6 +46,7 @@ export function useTraining(
   const group = training?.names.group
   useEffect(() => {
     setCanContinue(false)
+    setEngineAvailable(false)
     if (!completed || !selected) return
     let active = true
     const catalog = group ? Promise.resolve([group]) : api.getOpenings()
@@ -53,8 +55,9 @@ export function useTraining(
       setNeighbours(neighbourLines(openings, selected.opening_id, selected.line_id))
       const line = openings.find(o => o.id === selected.opening_id)?.lines.find(l => l.id === selected.line_id)
       if (line?.moves === selected.depth && !new Chess(completed.fen).isGameOver()) {
-        api.getEngine().then(engine => { if (active) setCanContinue(engine.available) })
-          .catch(() => { if (active) setCanContinue(false) })
+        setCanContinue(true)
+        api.getEngine().then(engine => { if (active) setEngineAvailable(engine.available) })
+          .catch(() => { if (active) setEngineAvailable(false) })
       }
     }).catch(() => {
       if (active) setTraining(t => t && { ...t, feedback: 'Could not load adjacent lines.' })
@@ -176,5 +179,5 @@ export function useTraining(
     setReply(undefined)
   }
 
-  return { busy, waiting: !!reply, neighbours, canContinue, start, play, restart, changeLine, toggleHint, reset }
+  return { busy, waiting: !!reply, neighbours, canContinue, engineAvailable, start, play, restart, changeLine, toggleHint, reset }
 }

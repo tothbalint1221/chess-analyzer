@@ -1,4 +1,5 @@
 import { ArrowLeft, RotateCcw, CircleCheck, Info, Eye, EyeOff } from 'lucide-react'
+import type { PracticeMode } from '../analysis/Continuation'
 import type { Training } from '../training/types'
 import { FinishControls } from './FinishControls'
 import type { LineRef, NeighbourLines } from '../training'
@@ -12,10 +13,11 @@ interface Props {
   neighbours: NeighbourLines
   onChangeLine: (target: LineRef) => void
   onExit: () => void
-  onContinue?: () => void
+  engineAvailable: boolean
+  onContinue?: (mode: PracticeMode) => void
 }
 
-export function TrainingPanel({ training, busy, onRestart, onExit, onHint, waiting, neighbours, onChangeLine, onContinue }: Props) {
+export function TrainingPanel({ training, busy, onRestart, onExit, onHint, waiting, neighbours, onChangeLine, onContinue, engineAvailable }: Props) {
   const { names, state, moves, settings, feedback } = training
   return (
     <section className="training">
@@ -52,9 +54,11 @@ export function TrainingPanel({ training, busy, onRestart, onExit, onHint, waiti
           <RotateCcw size={17}/> Restart line
         </button>
       </>}
-      {state.done && onContinue && <button className="restart" disabled={busy} onClick={onContinue}>
-        Continue with Stockfish
-      </button>}
+      {state.done && onContinue && <div className="practice-options" role="group" aria-label="Continue this position">
+        <span>Continue with</span>
+        <button disabled={busy} onClick={() => onContinue('masters')}>Lichess Masters</button>
+        {engineAvailable && <button disabled={busy} onClick={() => onContinue('stockfish')}>Stockfish</button>}
+      </div>}
     </section>
   )
 }

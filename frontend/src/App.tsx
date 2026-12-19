@@ -6,6 +6,7 @@ import { Navigation, type Page } from './components/Navigation'
 import { StockfishPractice } from './components/StockfishPractice'
 import { Board } from './components/Board'
 import { TrainingPanel } from './components/TrainingPanel'
+import type { PracticeMode } from './analysis/Continuation'
 import type { Training } from './training/types'
 import type { Position } from './components/LinePlayback'
 import { OpeningPicker } from './pages/OpeningPicker'
@@ -33,7 +34,7 @@ export function App() {
   const [dirty, setDirty] = useState(false)
   const [catalogVersion, setCatalogVersion] = useState(0)
   const [analysis, setAnalysis] = useState<{ key: number; moves: string[] }>()
-  const [continuing, setContinuing] = useState(false)
+  const [continuing, setContinuing] = useState<PracticeMode>()
   /** The line Train this opening asked for; a new key remounts the picker so it opens that line. */
   const [pickerTarget, setPickerTarget] = useState<{ key: number; openingId: string; lineId?: string }>()
   const session = useState<Training>()
@@ -43,7 +44,7 @@ export function App() {
   const sound = useSound(settings.sound)
 
   const [flipped, setFlipped] = useState(false)
-  const { busy, waiting, neighbours, canContinue, start, play, restart, changeLine, toggleHint, reset } =
+  const { busy, waiting, neighbours, canContinue, engineAvailable, start, play, restart, changeLine, toggleHint, reset } =
     useTraining(api, session, sound, () => {
       window.scrollTo(0, 0)
       setFlipped(false)
@@ -86,14 +87,14 @@ export function App() {
     reload()
     setCatalogVersion(version => version + 1)
     if (training?.settings.opening_id === id) {
-      setContinuing(false)
+      setContinuing(undefined)
       reset()
     }
   }
 
   function trainFromAnalysis(openingId: string, lineId?: string) {
     if (training && !training.state.done && !window.confirm('Leave the line you are training?')) return
-    setContinuing(false)
+    setContinuing(undefined)
     reset()
     setFlipped(false)
     setPickerTarget(target => ({ key: (target?.key ?? 0) + 1, openingId, lineId }))
@@ -127,8 +128,8 @@ export function App() {
       <div className="heading"><h1>Opening trainer</h1>
       </div>
       <div className="workspace">
-        {training && continuing ? <StockfishPractice api={api} training={training} settings={settings}
-          orientation={orientation} active={inTrainer} onExit={() => setContinuing(false)}
+        {training && continuing ? <StockfishPractice mode={continuing} engineAvailable={engineAvailable} api={api} training={training} settings={settings}
+          orientation={orientation} active={inTrainer} onExit={() => setContinuing(undefined)}
           onSound={() => update({ sound: !settings.sound })} setWidth={setWidth}
           onFlip={() => setFlipped(!flipped)} onAnalyze={analyze}/> : <>
         <BoardFrame setWidth={setWidth} onAnalyze={training ? () => analyze(training.moves) : undefined}
@@ -152,7 +153,7 @@ export function App() {
         <aside>
           {training
             ? <TrainingPanel training={training} busy={busy} onRestart={restart} onHint={toggleHint} waiting={waiting}
-                onContinue={canContinue ? () => setContinuing(true) : undefined}
+                engineAvailable={engineAvailable} onContinue={canContinue ? setContinuing : undefined}
                 neighbours={neighbours} onChangeLine={changeLine}
                 onExit={() => { setPreview('white'); reset(); setFlipped(false) }} />
             : <><SlidersHorizontal className="setup-icon" size={20}/>

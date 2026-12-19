@@ -1,4 +1,5 @@
 import type { AnalysisApiClient } from './AnalysisApiClient'
+import type { MastersApiClient, MastersPosition } from './MastersApiClient'
 import type { ApiClient } from './ApiClient'
 import type { ProfileApiClient } from './ProfileApiClient'
 import type { RepertoireApiClient } from './RepertoireApiClient'
@@ -25,13 +26,14 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly detail: string,
+    readonly reason?: string,
   ) {
     super(detail)
     this.name = 'ApiError'
   }
 }
 
-export class HttpApiClient implements ApiClient, ProfileApiClient, AnalysisApiClient, RepertoireApiClient {
+export class HttpApiClient implements ApiClient, ProfileApiClient, AnalysisApiClient, RepertoireApiClient, MastersApiClient {
   constructor(
     private readonly baseUrl = '/api',
     private readonly fetchFn: typeof fetch = (...args) => fetch(...args),
@@ -85,6 +87,10 @@ export class HttpApiClient implements ApiClient, ProfileApiClient, AnalysisApiCl
     return this.request('/analysis/engine')
   }
 
+  getMasters(fen: string): Promise<MastersPosition> {
+    return this.request('/explorer/masters?' + new URLSearchParams({ fen }))
+  }
+
   evaluate(request: EvaluateRequest): Promise<Evaluation> {
     return this.request('/analysis/evaluate', request)
   }
@@ -113,17 +119,11 @@ export class HttpApiClient implements ApiClient, ProfileApiClient, AnalysisApiCl
         : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
     const response = await this.fetchFn(this.baseUrl + path, init)
     if (!response.ok) {
-      throw new ApiError(response.status, await errorDetail(response))
+      const data = await response.json().catch(() => null)
+      throw new ApiError(response.status,
+        typeof data?.detail === 'string' ? data.detail : response.statusText,
+        typeof data?.reason === 'string' ? data.reason : undefined)
     }
     return (response.status === 204 ? undefined : response.json()) as Promise<T>
-  }
-}
-
-async function errorDetail(response: Response): Promise<string> {
-  try {
-    const data = await response.json()
-    return typeof data?.detail === 'string' ? data.detail : response.statusText
-  } catch {
-    return response.statusText
   }
 }

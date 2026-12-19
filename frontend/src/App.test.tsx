@@ -86,6 +86,9 @@ test('clicking a Stockfish move stops there and B returns to the original positi
   const root = createRoot(container)
   try {
     await act(async () => root.render(<App />))
+    const start = [...container.querySelectorAll<HTMLButtonElement>('.analysis-action')]
+      .find(button => button.textContent?.startsWith('New analysis'))!
+    await act(async () => start.click())
     await act(async () => { vi.advanceTimersByTime(150) })
     const moves = container.querySelectorAll<HTMLButtonElement>('.engine-line button')
     expect(moves[3].textContent).toBe('Qe7')
@@ -97,6 +100,61 @@ test('clicking a Stockfish move stops there and B returns to the original positi
   } finally {
     await act(async () => root.unmount())
     vi.useRealTimers()
+    vi.unstubAllGlobals()
+  }
+})
+
+test('editing a PGN side line preserves its moves, comment and cursor', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const fen = new Chess().fen()
+  const pgn = '1. e4 (1. d4 {Queen pawn} d5) e5'
+  const move = (uci: string) => ({ uci, variations: [], comment: null })
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (!url.endsWith('/analysis/pgn')) return Response.json([])
+    const { text } = JSON.parse(String(init.body))
+    if (text.startsWith('8/8/8/')) return Response.json({ detail: 'Illegal position' }, { status: 422 })
+    const moves = text === pgn ? [
+      { ...move('e2e4'), variations: [[{ ...move('d2d4'), comment: 'Queen pawn' }, move('d7d5')]] },
+      move('e7e5'),
+    ] : []
+    return Response.json({ start_fen: fen, moves, headers: {}, has_more: false })
+  })
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  const click = async (label: string) => act(async () => {
+    const buttons = [...container.querySelectorAll('button')]
+    buttons.find(b => b.textContent?.trim() === label || b.getAttribute('aria-label') === label)!.click()
+  })
+  try {
+    await act(async () => root.render(<App/>))
+    const field = container.querySelector('textarea')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, pgn)
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await click('Load')
+    await click('d4')
+    await click('Set up position')
+    expect(container.querySelector('textarea')!.value).toContain('3P4')
+    await click('Clear board')
+    await click('Load')
+    expect(container.querySelector('.analysis-menu [role=alert]')?.textContent).toBe('Illegal position')
+    await click('Starting position')
+    await click('Load')
+    const branch = container.querySelector<HTMLSelectElement>('[aria-label="Analysis branch"]')!
+    expect(branch.value).toBe('1')
+    await act(async () => {
+      branch.value = '0'
+      branch.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(container.querySelector('.move[aria-current=true]')?.textContent).toBe('d4')
+    expect(container.querySelector('.analysis-comment')?.textContent).toBe('Queen pawn')
+    expect(container.querySelector('.move-list')?.textContent).toContain('d5')
+    await click('e4')
+    expect(container.querySelector('.move-list')?.textContent).toContain('e5')
+  } finally {
+    await act(async () => root.unmount())
     vi.unstubAllGlobals()
   }
 })

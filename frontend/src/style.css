@@ -51,7 +51,7 @@ h1 { font-size: clamp(24px, 3vw, 32px); letter-spacing: -1px }
 h2 { font-size: 22px; letter-spacing: -.6px; line-height: 1.25 }
 .workspace {
   padding-left: 36px;
-  --board-size: clamp(400px, var(--preferred-board, max(480px, 100dvh - 232px)), min(calc(var(--size) - 386px), 90dvh));
+  --board-size: clamp(400px, var(--preferred-board, max(480px, 100dvh - var(--board-space, 232px))), min(calc(var(--size) - 386px), 90dvh));
   display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 26px; padding-bottom: 22px }
 .table {
   position: relative;
@@ -212,8 +212,9 @@ progress { width: 100%; height: 8px; accent-color: var(--link) }
   .moves { min-height: 0 }
 }
 .board square.selected { background: color-mix(in srgb, var(--accent) 45%, transparent) }
-.board square.move-dest { background: radial-gradient(#18181865 20%, transparent 22%) }
-.board square.oc.move-dest { background: radial-gradient(transparent 58%, #18181860 60%) }
+.board cg-board square.move-dest { background: radial-gradient(circle, #101820a6 0 23%, #ffffff8c 24% 26%, transparent 27%) }
+.board cg-board square.oc.move-dest { background: radial-gradient(circle, transparent 56%, #101820bc 57% 66%, #ffffff88 67% 69%, transparent 70%) }
+.board cg-board square.move-dest:hover { background-color: color-mix(in srgb, var(--accent) 38%, transparent) }
 .moves span:last-child:not(:only-child) { color: var(--link); font-weight: 700 }
 .finish { display: grid; gap: 12px }
 .finish__nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px }

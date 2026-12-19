@@ -22,6 +22,12 @@
 }
 .sidebar-backdrop { position: fixed; inset: var(--bar) 0 0; background: #0007; z-index: 10 }
 @media (min-width: 1040px) {
+  .app-shell:not(.sidebar-open) .workspace { --board-space: 206px }
+  .app-shell:not(.sidebar-open) .analysis { --board-space: 160px }
+  .app-shell:not(.sidebar-open) .analysis :is(.analysis__board, .analysis__panel) { margin-top: 0 }
+  .app-shell:not(.sidebar-open) .game-replay {
+    grid-template-columns: minmax(0, min(var(--preferred-board, 72dvh), 64%)) minmax(330px,1fr);
+  }
   .sidebar-open .page-content {
     margin-left: var(--rail);
     --size: min(calc(96vw - var(--rail)), 1160px);

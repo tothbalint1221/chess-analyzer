@@ -1,6 +1,14 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowDownUp, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, GraduationCap, RotateCcw, Scissors, Undo2 } from 'lucide-react'
-import { Chess } from 'chess.js'
+import { Chess, DEFAULT_POSITION } from 'chess.js'
+import type { MastersApiClient } from '../api'
+import { AnalysisMenu, Explorer } from '../analysis/AnalysisMenu'
+import { PositionEditor } from '../analysis/PositionEditor'
+import { useAnalysisWorkspace } from '../analysis/useAnalysisWorkspace'
+import { moveNumber } from '../analysis/importAnalysis'
+import type { Panel } from '../components/useAppHistory'
+import { ArrowLeft, Compass, Grid2X2 } from 'lucide-react'
+import './analysisMenu.css'
 import type { AnalysisApiClient, ApiClient, EngineLine, Repertoire, RepertoireApiClient } from '../api'
 import {
   addMove, addMoves, createTree, currentLine, formatScore, last, next, pathTo, ROOT, select,
@@ -15,7 +23,10 @@ import './analysis.css'
 import './repertoire.css'
 
 export interface AnalysisPageProps {
-  api: ApiClient & AnalysisApiClient & RepertoireApiClient
+  api: ApiClient & AnalysisApiClient & RepertoireApiClient & MastersApiClient
+  onGames: () => void
+  panel: Panel
+  setPanel: (panel: Panel) => void
   editing?: Repertoire
   onSaved: (item: Repertoire) => void
   onReset: () => void
@@ -49,7 +60,7 @@ function isTyping(target: EventTarget | null) {
   return target instanceof HTMLElement && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)
 }
 
-export function AnalysisPage({ api, settings, onTrain, active, initialMoves, editing, onSaved, onReset, onDirty }: AnalysisPageProps) {
+export function AnalysisPage({ api, settings, onTrain, onGames, active, initialMoves, editing, onSaved, onReset, onDirty, panel, setPanel }: AnalysisPageProps) {
   const [start] = useState(() => editing ? importLines(editing.lines) : addMoves(createTree(), ROOT, initialMoves ?? []))
   const [tree, setTree] = useState<MoveTree>(start.tree)
   const [current, setCurrent] = useState(start.id)
@@ -57,20 +68,30 @@ export function AnalysisPage({ api, settings, onTrain, active, initialMoves, edi
   const [engineBase, setEngineBase] = useState<string>()
   const [orientation, setOrientation] = useState<'white' | 'black'>('white')
   const play = useSound(settings.sound)
+  const workspace = useAnalysisWorkspace(api, { tree, current, engineBase }, snapshot => {
+    setTree(snapshot.tree)
+    setCurrent(snapshot.current)
+    setEngineBase(snapshot.engineBase)
+  }, panel, setPanel)
+  const { open, busy } = workspace
+  const standard = tree.nodes[ROOT].fen === DEFAULT_POSITION
+  const flip = () => setOrientation(side => side === 'white' ? 'black' : 'white')
 
   const [baseline, setBaseline] = useState(start.tree)
   const dirty = useMemo(() => {
+    if (workspace.branches.length || tree.nodes[ROOT].fen !== baseline.nodes[ROOT].fen) return true
     if (tree === baseline) return false
     const keys = Object.keys(tree.nodes)
     return keys.length !== Object.keys(baseline.nodes).length || keys.some(id => !baseline.nodes[id])
-  }, [tree, baseline])
+  }, [tree, baseline, workspace.branches.length])
   useEffect(() => onDirty(dirty), [dirty, onDirty])
 
   const node = tree.nodes[current]
   const moves = useMemo(() => pathTo(tree, current).map(step => step.uci), [tree, current])
-  const opening = useOpening(api, moves, active)
+  const recognized = useOpening(api, moves, active && standard && panel === 'play')
+  const opening = standard ? recognized : null
   const engine = settings.engine
-  const { evaluation, state } = useEngine(api, node.fen, engine, active)
+  const { evaluation, state } = useEngine(api, node.fen, engine, active && panel !== 'setup')
   const best = evaluation?.lines[0]
 
   const go = useCallback((id: string | undefined) => {
@@ -79,13 +100,14 @@ export function AnalysisPage({ api, settings, onTrain, active, initialMoves, edi
     setCurrent(id)
   }, [])
 
-  const onMove = useCallback((uci: string) => {
+  function onMove(uci: string) {
     const result = addMove(tree, current, uci)
     if (!result) return
+    if (panel === 'menu') open('play')
     play(soundForMove(node.fen, result.tree.nodes[result.id].uci))
     setTree(result.tree)
     setCurrent(result.id)
-  }, [tree, current, node.fen, play])
+  }
 
   function openLine(line: EngineLine, count: number) {
     const result = addMoves(tree, current, line.moves.slice(0, count))
@@ -108,9 +130,10 @@ export function AnalysisPage({ api, settings, onTrain, active, initialMoves, edi
     setEngineBase(undefined)
   }
 
-  function restart() {
+  function restart(target: Panel = 'menu') {
     if (dirty && !window.confirm('Discard your unsaved analysis?')) return
     onReset()
+    workspace.reset(target)
     const empty = createTree()
     setBaseline(empty)
     setTree(empty)
@@ -119,7 +142,7 @@ export function AnalysisPage({ api, settings, onTrain, active, initialMoves, edi
   }
 
   useEffect(() => {
-    if (!active) return
+    if (!active || panel === 'setup' || busy) return
     function keydown(event: KeyboardEvent) {
       if (event.target instanceof Element && event.target.closest("dialog")) return
       if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return
@@ -148,14 +171,17 @@ export function AnalysisPage({ api, settings, onTrain, active, initialMoves, edi
   return <>
   <div className="heading analysis-heading">
     <h1>{editing?.name ?? 'Analysis'}</h1>
-    <div className="repertoire-actions">
+    {panel === 'play' && <div className="repertoire-actions">
+      <button title="Opening Explorer" aria-label="Opening Explorer" onClick={() => open('explorer')}><Compass size={17}/></button>
       <button title="Remove move and continuation" aria-label="Remove move and continuation"
         disabled={current === ROOT} onClick={removeBranch}><Scissors size={17}/></button>
-      <RepertoireSave api={api} tree={tree} editing={editing}
-        onSaved={item => { setBaseline(tree); onSaved(item) }}/>
-    </div>
+      {standard && workspace.index === 0 && <RepertoireSave api={api} tree={tree} editing={editing}
+        onSaved={item => { setBaseline(tree); onSaved(item) }}/>}
+    </div>}
   </div>
   <section className="analysis workspace">
+    {panel === 'setup' ? <PositionEditor initial={node.fen} orientation={orientation} flip={flip} coordinates={settings.coordinates}
+      back={workspace.back} load={workspace.load} busy={busy} error={workspace.error}/> : <>
     <div className="analysis__board">
       {engine.enabled && engine.evalBar &&
         <div className={'eval-bar' + (orientation === 'black' ? ' eval-bar--flipped' : '')}
@@ -167,15 +193,30 @@ export function AnalysisPage({ api, settings, onTrain, active, initialMoves, edi
         </div>}
       <div className="analysis__ground">
         <Board settings={settings} fen={node.fen} orientation={orientation} lastMove={node.uci || undefined}
-          hint={engine.enabled && engine.bestMoveArrow ? best?.moves[0] : undefined} onMove={onMove}/>
+          hint={panel === 'play' && engine.enabled && engine.bestMoveArrow ? best?.moves[0] : undefined} onMove={busy ? undefined : onMove}/>
       </div>
     </div>
 
     <aside className="analysis__panel card">
+      {workspace.error && <div role="alert">{workspace.error}</div>}
+      {workspace.notice && <div role="status">{workspace.notice}</div>}
+      {panel === 'menu' ? <AnalysisMenu setup={() => open('setup')} start={() => restart('play')}
+        resume={dirty || editing ? () => open('play') : undefined}
+        games={onGames} explore={() => open('explorer')} load={workspace.load} busy={busy}/>
+        : panel === 'explorer' ? <Explorer key={node.fen} api={api} fen={node.fen} play={onMove}
+          close={() => open(current === ROOT && !tree.nodes[ROOT].children.length && standard && !workspace.branches.length ? 'menu' : 'play')}/>
+        : <>
+      <div className="analysis-tools">
+        <button className="back" onClick={() => open('setup')}><ArrowLeft size={16}/> <Grid2X2 size={16}/> Set up position</button>
+        {!!workspace.branches.length && <select aria-label="Analysis branch" value={workspace.index}
+          onChange={event => workspace.switchTo(Number(event.target.value))}>
+          {workspace.branches.map((_, i) => <option key={i} value={i}>{i ? 'Position ' + i : 'Original analysis'}</option>)}
+        </select>}
+      </div>
       <div className="analysis__opening">
         <div>
-          <h2>{opening ? opening.opening_name : 'Free analysis'}</h2>
-          <p>{opening ? opening.line_name : 'Play moves for both sides. The opening is named as you go.'}</p>
+          <h2>{opening ? opening.opening_name : standard ? 'Free analysis' : 'Custom position'}</h2>
+          <p>{opening ? opening.line_name : 'Play moves for both sides.'}</p>
         </div>
         {opening && <button className="analysis__train" onClick={() => onTrain(opening.opening_id, opening.line_id)}>
           <GraduationCap size={16}/> Train this opening
@@ -201,15 +242,16 @@ export function AnalysisPage({ api, settings, onTrain, active, initialMoves, edi
       </section>}
       {!engine.enabled && <p className="engine-lines__status">Stockfish is turned off in Settings.</p>}
 
+      {node.comment && <p className="analysis-comment">{node.comment}</p>}
       <ol className="move-list" aria-label="Moves">
         {line.map(step => {
           const parent = tree.nodes[step.parent!]
           const siblings = parent.children.filter(id => id !== step.id)
           return <Fragment key={step.id}>
-            {step.ply % 2 === 1 && <li className="move-list__number">{(step.ply + 1) / 2}.</li>}
+            {(parent.fen.split(' ')[1] === 'w' || parent.id === ROOT) && <li className="move-list__number">{moveNumber(parent.fen)}</li>}
             <li><button className="move" aria-current={step.id === current} onClick={() => go(step.id)}>{step.san}</button>
               {siblings.length > 0 && <span className="move-list__alternatives">
-                ({siblings.map(id => <button key={id} className="move move--alternative" onClick={() => go(last(tree, id))}>
+                ({siblings.map(id => <button key={id} className="move move--alternative" onClick={() => go(id)}>
                   {tree.nodes[id].san}</button>)})
               </span>}
             </li>
@@ -225,9 +267,11 @@ export function AnalysisPage({ api, settings, onTrain, active, initialMoves, edi
         <button aria-label="Back before the engine line" title="Back before the engine line (B)" disabled={engineBase === undefined} onClick={back}><Undo2 size={18}/></button>
         <button aria-label="Flip board" title={`Flip board (${settings.shortcuts.flip.toUpperCase()})`}
           onClick={() => setOrientation(side => (side === 'white' ? 'black' : 'white'))}><ArrowDownUp size={18}/></button>
-        <button aria-label="New analysis" title="New analysis" onClick={restart}><RotateCcw size={18}/></button>
+        <button aria-label="New analysis" title="New analysis" onClick={() => restart()}><RotateCcw size={18}/></button>
       </div>
+      </>}
     </aside>
+    </>}
   </section>
   </>
 }

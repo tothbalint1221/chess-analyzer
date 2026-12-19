@@ -7,6 +7,7 @@ export interface TreeNode {
   /** The move that led here (UCI), empty at the root. */
   uci: string
   san: string
+  comment?: string
   fen: string
   ply: number
   children: string[]

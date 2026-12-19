@@ -6,7 +6,7 @@ import { Navigation, type Page } from './components/Navigation'
 import { StockfishPractice } from './components/StockfishPractice'
 import { Board } from './components/Board'
 import { TrainingPanel } from './components/TrainingPanel'
-import type { PracticeMode } from './analysis/Continuation'
+import { useAppHistory } from './components/useAppHistory'
 import type { Training } from './training/types'
 import type { Position } from './components/LinePlayback'
 import { OpeningPicker } from './pages/OpeningPicker'
@@ -28,18 +28,20 @@ const store = new LocalStorageSettingsStore()
 const api = new HttpApiClient()
 
 export function App() {
-  const [page, setPage] = useState<Page>('analysis')
+  const { view, navigate } = useAppHistory()
+  const { page, trainer } = view
+  const setPage = (page: Page) => navigate({ page })
   const inTrainer = page === 'trainer'
   const [width, setWidth] = useState(savedWidth)
   const [editing, setEditing] = useState<Repertoire>()
   const [dirty, setDirty] = useState(false)
   const [catalogVersion, setCatalogVersion] = useState(0)
   const [analysis, setAnalysis] = useState<{ key: number; moves: string[] }>()
-  const [continuing, setContinuing] = useState<PracticeMode>()
+  const continuing = trainer === 'stockfish' || trainer === 'masters' ? trainer : undefined
   /** The line Train this opening asked for; a new key remounts the picker so it opens that line. */
   const [pickerTarget, setPickerTarget] = useState<{ key: number; openingId: string; lineId?: string }>()
   const session = useState<Training>()
-  const [training] = session
+  const training = trainer === 'picker' ? undefined : session[0]
   const completedId = training?.state.done ? training.state.session_id : undefined
   const { settings, update, picker, stats, name, warning, reload } = useProfile(api, store, completedId)
   const sound = useSound(settings.sound)
@@ -61,7 +63,7 @@ export function App() {
       if (event.target instanceof HTMLElement && event.target.matches('input,select,textarea,[contenteditable]')) return
       const key = event.key.toLowerCase()
       if (key === settings.shortcuts.flip) setFlipped(value => !value)
-      if (continuing) return
+      if (!training || continuing) return
       if (key === settings.shortcuts.restart) void restart()
       if (key === settings.shortcuts.hint) void toggleHint()
     }
@@ -80,7 +82,7 @@ export function App() {
     setDirty(false)
     setEditing(item)
     setAnalysis(previous => ({ key: (previous?.key ?? 0) + 1, moves: uci }))
-    setPage('analysis')
+    navigate({ page: 'analysis', panel: 'play' })
     window.scrollTo(0, 0)
   }
 
@@ -88,18 +90,17 @@ export function App() {
     reload()
     setCatalogVersion(version => version + 1)
     if (training?.settings.opening_id === id) {
-      setContinuing(undefined)
+      navigate({ trainer: 'picker' })
       reset()
     }
   }
 
   function trainFromAnalysis(openingId: string, lineId?: string) {
     if (training && !training.state.done && !window.confirm('Leave the line you are training?')) return
-    setContinuing(undefined)
     reset()
     setFlipped(false)
     setPickerTarget(target => ({ key: (target?.key ?? 0) + 1, openingId, lineId }))
-    setPage('trainer')
+    navigate({ page: 'trainer', trainer: 'picker' })
   }
 
   function player(isYou: boolean) {
@@ -120,9 +121,11 @@ export function App() {
           refreshCatalog(id)
         }}/>}
       {page === 'settings' && <SettingsPage settings={settings} update={update} />}
-      {page === 'games' && <GamesPage api={api} settings={settings} onAnalyze={openAnalysis}/>}
+      {page === 'games' && <GamesPage api={api} settings={settings} onAnalyze={openAnalysis}
+        navigation={{ selected: view.game, select: game => navigate({ game }) }}/>}
       <div hidden={page !== 'analysis'}>
-        <AnalysisPage editing={editing} onDirty={setDirty} onReset={() => setEditing(undefined)}
+        <AnalysisPage editing={editing} onGames={() => setPage('games')} onDirty={setDirty} onReset={() => setEditing(undefined)}
+          panel={view.panel} setPanel={panel => navigate({ panel })}
           onSaved={item => { setEditing(item); refreshCatalog(item.id) }}
           key={analysis?.key} initialMoves={analysis?.moves} api={api} settings={settings} onTrain={trainFromAnalysis} active={page === 'analysis'}/>
       </div>
@@ -131,7 +134,7 @@ export function App() {
       </div>
       <div className="workspace">
         {training && continuing ? <StockfishPractice mode={continuing} engineAvailable={engineAvailable} api={api} training={training} settings={settings}
-          orientation={orientation} active={inTrainer} onExit={() => setContinuing(undefined)}
+          orientation={orientation} active={inTrainer} onExit={() => navigate({ trainer: 'line' })}
           onSound={() => update({ sound: !settings.sound })} setWidth={setWidth}
           onFlip={() => setFlipped(!flipped)} onAnalyze={analyze}/> : <>
         <BoardFrame setWidth={setWidth} onAnalyze={training ? () => analyze(training.moves) : undefined}
@@ -155,11 +158,13 @@ export function App() {
         <aside>
           {training
             ? <TrainingPanel training={training} busy={busy} onRestart={restart} onHint={toggleHint} waiting={waiting}
-                engineAvailable={engineAvailable} onContinue={canContinue ? setContinuing : undefined}
+                engineAvailable={engineAvailable} onContinue={canContinue ? mode => navigate({ trainer: mode }) : undefined}
                 neighbours={neighbours} onChangeLine={changeLine}
-                onExit={() => { setPreview('white'); reset(); setFlipped(false) }} />
+                onExit={() => { setPreview('white'); navigate({ trainer: 'picker' }); setFlipped(false) }} />
             : <><SlidersHorizontal className="setup-icon" size={20}/>
-                <OpeningPicker key={`${pickerTarget?.key ?? 0}-${catalogVersion}`} initialSelection={pickerTarget} profile={picker} active={inTrainer} onPreview={setPosition} api={api} onStart={start} onColorChange={c => { setPreview(c); setFlipped(false) }} /></>}
+                <OpeningPicker key={`${pickerTarget?.key ?? 0}-${catalogVersion}`} initialSelection={pickerTarget} profile={picker} active={inTrainer} onPreview={setPosition} api={api}
+                  onStart={(...args) => { start(...args); navigate({ trainer: 'line' }) }}
+                  onColorChange={c => { setPreview(c); setFlipped(false) }} /></>}
           <div className="tip"><BookOpen size={18}/><span>Each move by White or Black counts as one step.</span></div>
         </aside>
         </>}

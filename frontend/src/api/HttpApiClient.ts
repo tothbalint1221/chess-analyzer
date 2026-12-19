@@ -1,4 +1,4 @@
-import type { AnalysisApiClient } from './AnalysisApiClient'
+import type { AnalysisApiClient, ParsedAnalysis } from './AnalysisApiClient'
 import type { MastersApiClient, MastersPosition } from './MastersApiClient'
 import type { ApiClient } from './ApiClient'
 import type { GamesApiClient, GameImport, GameList, GameReview, ImportResult, ReviewOptions, ReviewStatus, SavedGame } from './GamesApiClient'
@@ -90,6 +90,10 @@ export class HttpApiClient implements ApiClient, ProfileApiClient, AnalysisApiCl
 
   getMasters(fen: string): Promise<MastersPosition> {
     return this.request('/explorer/masters?' + new URLSearchParams({ fen }))
+  }
+
+  parseAnalysis(text: string): Promise<ParsedAnalysis> {
+    return this.request('/analysis/pgn', { text })
   }
 
   evaluate(request: EvaluateRequest): Promise<Evaluation> {

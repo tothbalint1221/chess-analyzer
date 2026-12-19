@@ -23,7 +23,8 @@ function GameRow({ game, open }: { game: GameSummary; open: () => void }) {
   </button>
 }
 
-export function GamesPage({ api, settings, onAnalyze }: {
+export function GamesPage({ api, settings, onAnalyze, navigation }: {
+  navigation?: { selected?: string; select: (id?: string) => void }
   api: GamesApiClient
   settings: Settings
   onAnalyze: (moves: string[]) => void
@@ -31,7 +32,8 @@ export function GamesPage({ api, settings, onAnalyze }: {
   const [offset, setOffset] = useState(0)
   const [version, reload] = useState(0)
   const [list, setList] = useState<GameList>()
-  const [selected, select] = useState<string>()
+  const [localGame, selectLocal] = useState<string>()
+  const { selected, select } = navigation ?? { selected: localGame, select: selectLocal }
   const [overrides, change] = useState<ReviewOptions>()
   const options = overrides ?? { depth: settings.engine.depth, rules: settings.reviewRules }
   const [notice, setNotice] = useState('')

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
-import { Chessground } from '@lichess-org/chessground'
+import { createGround } from './createGround'
 import type { Key } from '@lichess-org/chessground/types'
 import { Chess, DEFAULT_POSITION } from 'chess.js'
 import '@lichess-org/chessground/assets/chessground.base.css'
@@ -20,13 +20,13 @@ interface BoardProps {
 
 export function Board({ settings, hint, fen = DEFAULT_POSITION, orientation, lastMove, onMove }: BoardProps) {
   const element = useRef<HTMLDivElement>(null)
-  const ground = useRef<ReturnType<typeof Chessground> | null>(null)
+  const ground = useRef<ReturnType<typeof createGround> | null>(null)
 
   useLayoutEffect(() => {
-    const board = Chessground(element.current!, {
+    const board = createGround(element.current!, {
       drawable: { enabled: false },
       premovable: { enabled: false },
-      movable: { free: false },
+      movable: { free: false, showDests: true },
     })
     board.state.drawable.brushes.hint = {
       key: 'hint', color: settings.accent, opacity: 0.88, lineWidth: 10,

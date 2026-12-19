@@ -1,0 +1,243 @@
+import threading
+from dataclasses import dataclass, replace
+from datetime import datetime, timezone
+
+import chess
+
+from chess_analyzer.analysis import Engine, EngineUnavailableError, OpeningRecognizer
+from chess_analyzer.domain import Evaluation, Game, GameReview, ReviewedMove, Score
+from chess_analyzer.domain.review import DONE, FAILED, QUEUED, RUNNING
+from chess_analyzer.games.labels import ERRORS, RULES, game_accuracy, label, mover_expectations
+from chess_analyzer.games.pgn import is_standard_start
+from chess_analyzer.services.game_service import MAX_GAMES, InvalidGameRequestError, UnknownGameError
+from chess_analyzer.storage import GameStore, ReviewStore
+
+MIN_DEPTH = 5
+MAX_DEPTH = 30
+SAVE_EVERY = 10
+"""A review in progress is saved every this many plies, so a restart loses little."""
+
+
+class ReviewUnavailableError(RuntimeError):
+    """Games cannot be reviewed now: there is no engine. reason is always no_engine."""
+
+    reason = "no_engine"
+
+
+class UnknownReviewError(KeyError):
+    """The game has not been reviewed or queued for a review."""
+
+
+@dataclass(frozen=True)
+class ReviewState:
+    status: str
+    progress: float
+    """0..1"""
+
+
+def terminal_score(board: chess.Board) -> Score:
+    return Score(None, 0) if board.is_checkmate() else Score(0, None)
+
+
+def best_score(evaluation: Evaluation, board: chess.Board) -> tuple[Score, str | None, Score | None]:
+    """The score with best play, the engine's move and the score of its second line."""
+    if not evaluation.lines:
+        return terminal_score(board), None, None
+    first = evaluation.lines[0]
+    second = evaluation.lines[1] if len(evaluation.lines) > 1 else None
+    return (Score(first.score_cp, first.mate), first.moves[0] if first.moves else None,
+            Score(second.score_cp, second.mate) if second else None)
+
+
+class ReviewService:
+    """Reviews saved games with its own Stockfish process, one game at a time in a background
+    thread, newest game first. The analysis page keeps its own engine, so the two never stop
+    each other. Queued and unfinished reviews continue after a restart."""
+
+    def __init__(self, store: GameStore, reviews: ReviewStore, engine: Engine, recognizer: OpeningRecognizer) -> None:
+        self._store = store
+        self._reviews = reviews
+        self._engine = engine
+        self._recognizer = recognizer
+        self._wake = threading.Event()
+        self._stopping = False
+        self._lock = threading.Lock()
+        self._live: GameReview | None = None
+        self._cancelled: str | None = None
+        self._thread: threading.Thread | None = None
+        if engine.name is not None and reviews.pending_reviews():
+            self._start()
+
+    def request(self, game_id: str, depth: int, rules: str) -> ReviewState:
+        game = self._game(game_id)
+        self._check(depth, rules)
+        try:
+            current = self.review(game_id)
+        except UnknownReviewError:
+            current = None
+        if current and current.depth == depth and current.rules == rules and current.status != FAILED:
+            return self._state(current, game)
+        review = GameReview(game_id, QUEUED, depth, rules, (), None, datetime.now(timezone.utc))
+        with self._lock:
+            if self._live is not None and self._live.game_id == game_id:
+                self._cancelled = game_id  # running with other settings: start again with these
+            self._reviews.save_review(review)
+        self._start()
+        return self._state(review, game)
+
+    def request_all(self, depth: int, rules: str) -> int:
+        """Queues every saved game without a review. Returns how many were queued."""
+        self._check(depth, rules)
+        games = self._store.games(MAX_GAMES, 0)
+        reviewed = self._reviews.review_states([game.id for game in games])
+        now = datetime.now(timezone.utc)
+        queued = 0
+        for game in games:
+            if game.id not in reviewed:
+                self._reviews.save_review(GameReview(game.id, QUEUED, depth, rules, (), None, now))
+                queued += 1
+        if queued:
+            self._start()
+        return queued
+
+    def review(self, game_id: str) -> GameReview:
+        with self._lock:
+            if self._live is not None and self._live.game_id == game_id:
+                return self._live
+        review = self._reviews.review(game_id)
+        if review is None:
+            raise UnknownReviewError(f"Game {game_id!r} has no review")
+        return review
+
+    def states(self, games: list[Game]) -> dict[str, ReviewState]:
+        saved = self._reviews.review_states([game.id for game in games])
+        with self._lock:
+            live = self._live
+        states = {}
+        for game in games:
+            if live is not None and live.game_id == game.id:
+                states[game.id] = self._state(live, game)
+            elif game.id in saved:
+                status, done = saved[game.id]
+                states[game.id] = ReviewState(status, 1.0 if status == DONE else done / max(1, game.plies))
+        return states
+
+    def close(self) -> None:
+        self._stopping = True
+        self._wake.set()
+        if self._thread is not None:
+            self._thread.join(timeout=30)
+        self._engine.close()
+
+    def _check(self, depth: int, rules: str) -> None:
+        if not MIN_DEPTH <= depth <= MAX_DEPTH:
+            raise InvalidGameRequestError(f"Depth must be from {MIN_DEPTH} to {MAX_DEPTH}")
+        if rules not in RULES:
+            raise InvalidGameRequestError("Rules must be chesscom or lichess")
+        if self._engine.name is None:
+            raise ReviewUnavailableError("No chess engine is installed, so games cannot be reviewed")
+
+    def _game(self, game_id: str) -> Game:
+        game = self._store.game(game_id)
+        if game is None:
+            raise UnknownGameError(f"No game {game_id!r}")
+        return game
+
+    @staticmethod
+    def _state(review: GameReview, game: Game) -> ReviewState:
+        return ReviewState(review.status, 1.0 if review.status == DONE else len(review.moves) / max(1, game.plies))
+
+    def _start(self) -> None:
+        with self._lock:
+            if self._thread is None or not self._thread.is_alive():
+                self._thread = threading.Thread(target=self._work, name="game-review", daemon=True)
+                self._thread.start()
+        self._wake.set()
+
+    def _work(self) -> None:
+        while not self._stopping:
+            self._wake.clear()
+            game = self._next()
+            if game is None:
+                self._wake.wait()
+                continue
+            self._run(game)
+
+    def _next(self) -> Game | None:
+        games = [game for game in map(self._store.game, self._reviews.pending_reviews()) if game is not None]
+        if not games:
+            return None
+        return max(games, key=lambda game: (game.played_at or game.imported_at, game.id))
+
+    def _run(self, game: Game) -> None:
+        review = self._reviews.review(game.id)
+        if review is None:
+            return
+        review = replace(review, status=RUNNING)
+        board = chess.Board(game.start_fen)
+        for move in review.moves:
+            board.push_uci(move.uci)
+        book_plies = self._book_plies(game)
+        try:
+            before, best, second = best_score(self._engine.evaluate(board.fen(), 2, review.depth), board)
+            for ply in range(len(review.moves) + 1, game.plies + 1):
+                if self._stopping:
+                    self._save(replace(review, status=QUEUED))  # continue here after a restart
+                    return
+                with self._lock:
+                    if self._cancelled == game.id:
+                        self._cancelled = None
+                        return
+                move = chess.Move.from_uci(game.moves[ply - 1])
+                san = board.san(move)
+                position = board.copy(stack=False)
+                board.push(move)
+                if board.is_game_over():
+                    after, next_best, next_second = terminal_score(board), None, None
+                else:
+                    after, next_best, next_second = best_score(
+                        self._engine.evaluate(board.fen(), 2, review.depth), board
+                    )
+                erred = bool(review.moves) and review.moves[-1].label in ERRORS
+                name = label(review.rules, position, move, before, after, best, second, ply <= book_plies, erred)
+                review = replace(review, moves=review.moves + (ReviewedMove(ply, move.uci(), san, before, after, best, name),))
+                with self._lock:
+                    if self._cancelled == game.id:
+                        continue  # stops at the top of the loop without saving over the new request
+                    self._live = review
+                    if ply % SAVE_EVERY == 0:
+                        self._save(review)
+                before, best, second = after, next_best, next_second
+            with self._lock:
+                if self._cancelled != game.id:
+                    self._save(replace(review, status=DONE, accuracy=self._accuracy(game, review)))
+                self._cancelled = None
+        except (EngineUnavailableError, ValueError):
+            with self._lock:
+                if self._cancelled != game.id:
+                    self._save(replace(review, status=FAILED))
+                self._cancelled = None
+        finally:
+            with self._lock:
+                self._live = None
+
+    def _save(self, review: GameReview) -> None:
+        self._reviews.save_review(replace(review, updated_at=datetime.now(timezone.utc)))
+
+    def _book_plies(self, game: Game) -> int:
+        if not is_standard_start(game.start_fen):
+            return 0
+        try:
+            opening = self._recognizer.recognize(list(game.moves))
+        except ValueError:
+            return 0
+        return opening.ply if opening else 0
+
+    @staticmethod
+    def _accuracy(game: Game, review: GameReview) -> tuple[float, float] | None:
+        white_first = chess.Board(game.start_fen).turn == chess.WHITE
+        moves = []
+        for move in review.moves:
+            white_moved = (move.ply % 2 == 1) == white_first
+            moves.append((white_moved, *mover_expectations(move.before, move.after, white_moved)))
+        return game_accuracy(moves)

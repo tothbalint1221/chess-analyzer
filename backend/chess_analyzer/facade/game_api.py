@@ -2,6 +2,8 @@ from typing import Any
 
 from chess_analyzer.domain import (
     Evaluation,
+    Game,
+    GameReview,
     LineStats,
     MastersPosition,
     MoveResult,
@@ -12,6 +14,10 @@ from chess_analyzer.domain import (
 from chess_analyzer.services import (
     AnalysisService,
     ExplorerService,
+    GameService,
+    ImportResult,
+    ReviewService,
+    ReviewState,
     OpeningService,
     Profile,
     ProfileService,
@@ -32,6 +38,8 @@ class GameApi:
         analysis: AnalysisService,
         repertoires: RepertoireService,
         explorer: ExplorerService,
+        games: GameService,
+        reviews: ReviewService,
     ) -> None:
         self._openings = openings
         self._training = training
@@ -39,6 +47,8 @@ class GameApi:
         self._analysis = analysis
         self._repertoires = repertoires
         self._explorer = explorer
+        self._games = games
+        self._reviews = reviews
 
     def openings(self) -> list[Opening]:
         return self._openings.all()
@@ -82,6 +92,28 @@ class GameApi:
     def masters(self, fen: str) -> MastersPosition:
         return self._explorer.masters(fen)
 
+    def import_games(self, source: str, username: str | None, pgn: str | None, time_classes: list[str],
+                     limit: int | None) -> ImportResult:
+        return self._games.import_games(source, username, pgn, time_classes, limit)
+
+    def games(self, limit: int, offset: int) -> tuple[list[Game], int]:
+        return self._games.games(limit, offset)
+
+    def game(self, game_id: str) -> Game:
+        return self._games.game(game_id)
+
+    def review_states(self, games: list[Game]) -> dict[str, ReviewState]:
+        return self._reviews.states(games)
+
+    def request_review(self, game_id: str, depth: int, rules: str) -> ReviewState:
+        return self._reviews.request(game_id, depth, rules)
+
+    def request_all_reviews(self, depth: int, rules: str) -> int:
+        return self._reviews.request_all(depth, rules)
+
+    def review(self, game_id: str) -> GameReview:
+        return self._reviews.review(game_id)
+
     def repertoires(self) -> list[Repertoire]:
         return self._repertoires.all()
 
@@ -97,7 +129,9 @@ class GameApi:
     def close(self) -> None:
         """Frees the engine process and the network and database connections when the server stops."""
         try:
+            self._reviews.close()
             self._analysis.close()
             self._explorer.close()
+            self._games.close()
         finally:
             self._profile.close()

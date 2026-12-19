@@ -4,11 +4,21 @@ from pathlib import Path
 from chess_analyzer.analysis import Engine, OpeningRecognizer
 from chess_analyzer.analysis.stockfish_engine import create_engine
 from chess_analyzer.explorer import MastersExplorer
-from chess_analyzer.explorer.lichess_masters import create_masters_explorer
+from chess_analyzer.explorer.lichess_masters import create_masters_explorer, find_token
 from chess_analyzer.facade.game_api import GameApi
+from chess_analyzer.games import ChessComSource, GameSource, LichessSource
 from chess_analyzer.openings import LichessTsvOpeningRepository
 from chess_analyzer.openings.repertoire_repository import CompositeOpeningRepository, RepertoireOpeningRepository
-from chess_analyzer.services import AnalysisService, ExplorerService, OpeningService, ProfileService, RepertoireService, TrainingService
+from chess_analyzer.services import (
+    AnalysisService,
+    ExplorerService,
+    GameService,
+    OpeningService,
+    ProfileService,
+    RepertoireService,
+    ReviewService,
+    TrainingService,
+)
 from chess_analyzer.storage import JsonFileProfileStore, ProfileStore
 from chess_analyzer.training import BookBot
 
@@ -26,7 +36,11 @@ def create_profile_store() -> ProfileStore:
 
 
 def create_game_api(
-    store: ProfileStore | None = None, engine: Engine | None = None, explorer: MastersExplorer | None = None
+    store: ProfileStore | None = None,
+    engine: Engine | None = None,
+    explorer: MastersExplorer | None = None,
+    sources: dict[str, GameSource] | None = None,
+    review_engine: Engine | None = None,
 ) -> GameApi:
     """Builds the GameApi with today's parts. A new part (explorer bot, accounts, ...) is a change here only."""
     catalog = LichessTsvOpeningRepository()
@@ -40,4 +54,8 @@ def create_game_api(
         AnalysisService(recognizer, engine or create_engine()),
         RepertoireService(store, store),
         ExplorerService(explorer or create_masters_explorer()),
+        GameService(store, sources or {"chesscom": ChessComSource(), "lichess": LichessSource(find_token())},
+                    recognizer),
+        # Its own engine process: a game review must not stop the analysis page's engine, or the other way round.
+        ReviewService(store, store, review_engine or create_engine(), recognizer),
     )

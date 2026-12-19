@@ -1,6 +1,7 @@
 from typing import Any
 
-from chess_analyzer.domain import Repertoire, TrainingResult
+from chess_analyzer.domain import Game, GameReview, Repertoire, TrainingResult
+from chess_analyzer.domain.review import QUEUED, RUNNING
 from chess_analyzer.storage.profile_store import ProfileStore
 
 
@@ -12,6 +13,8 @@ class InMemoryProfileStore(ProfileStore):
         self._favorites: list[str] = []
         self._results: list[TrainingResult] = []
         self._repertoires: dict[str, Repertoire] = {}
+        self._games: dict[str, Game] = {}
+        self._reviews: dict[str, GameReview] = {}
 
     def settings(self) -> dict[str, Any] | None:
         return self._settings
@@ -44,3 +47,34 @@ class InMemoryProfileStore(ProfileStore):
 
     def delete_repertoire(self, repertoire_id: str) -> None:
         self._repertoires.pop(repertoire_id, None)
+
+    def games(self, limit: int, offset: int) -> list[Game]:
+        newest = sorted(self._games.values(), key=lambda game: (game.played_at or game.imported_at, game.id), reverse=True)
+        return newest[offset:offset + limit]
+
+    def game_count(self) -> int:
+        return len(self._games)
+
+    def game(self, game_id: str) -> Game | None:
+        return self._games.get(game_id)
+
+    def add_games(self, games: list[Game]) -> list[str]:
+        added = []
+        for game in games:
+            if game.id not in self._games:
+                self._games[game.id] = game
+                added.append(game.id)
+        return added
+
+    def review(self, game_id: str) -> GameReview | None:
+        return self._reviews.get(game_id)
+
+    def save_review(self, review: GameReview) -> None:
+        self._reviews[review.game_id] = review
+
+    def review_states(self, game_ids: list[str]) -> dict[str, tuple[str, int]]:
+        return {game_id: (self._reviews[game_id].status, len(self._reviews[game_id].moves))
+                for game_id in game_ids if game_id in self._reviews}
+
+    def pending_reviews(self) -> list[str]:
+        return [review.game_id for review in self._reviews.values() if review.status in (QUEUED, RUNNING)]

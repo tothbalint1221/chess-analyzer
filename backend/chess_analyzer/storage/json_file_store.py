@@ -5,15 +5,39 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from chess_analyzer.domain import Repertoire, TrainingResult
+from chess_analyzer.domain import Game, GameReview, Repertoire, ReviewedMove, Score, TrainingResult
 from chess_analyzer.storage.memory_store import InMemoryProfileStore
 
 DEFAULT_PROFILE_FILE = Path(__file__).resolve().parents[2] / ".local" / "profile.json"
 
 
+def game_to_json(game: Game) -> dict[str, Any]:
+    return {**asdict(game), "moves": list(game.moves), "imported_at": game.imported_at.isoformat(),
+            "played_at": game.played_at.isoformat() if game.played_at else None}
+
+
+def game_from_json(item: dict[str, Any]) -> Game:
+    return Game(**{**item, "moves": tuple(item["moves"]), "imported_at": datetime.fromisoformat(item["imported_at"]),
+                   "played_at": datetime.fromisoformat(item["played_at"]) if item["played_at"] else None})
+
+
+def review_to_json(review: GameReview) -> dict[str, Any]:
+    return {**asdict(review), "moves": [asdict(move) for move in review.moves],
+            "accuracy": list(review.accuracy) if review.accuracy else None, "updated_at": review.updated_at.isoformat()}
+
+
+def review_from_json(item: dict[str, Any]) -> GameReview:
+    moves = tuple(ReviewedMove(**{**move, "before": Score(**move["before"]), "after": Score(**move["after"])})
+                  for move in item["moves"])
+    return GameReview(**{**item, "moves": moves, "accuracy": tuple(item["accuracy"]) if item["accuracy"] else None,
+                         "updated_at": datetime.fromisoformat(item["updated_at"])})
+
+
 class JsonFileProfileStore(InMemoryProfileStore):
     """The local profile in one JSON file, used when the app runs without a database.
-    Reads the file once, rewrites it after every change."""
+    Reads the file once, rewrites it after every change. Imported games go to a second file
+    next to it (profile-games.json), and each game review to its own small file in profile-reviews/,
+    so saving a review in progress writes little."""
 
     def __init__(self, path: Path = DEFAULT_PROFILE_FILE) -> None:
         super().__init__()
@@ -32,6 +56,15 @@ class JsonFileProfileStore(InMemoryProfileStore):
                     datetime.fromisoformat(item["created_at"]), datetime.fromisoformat(item["updated_at"]),
                 )
                 self._repertoires[repertoire.id] = repertoire
+        self._games_path = self._path.with_name(f"{self._path.stem}-games.json")
+        if self._games_path.exists():
+            for item in json.loads(self._games_path.read_text(encoding="utf-8")).get("games", []):
+                game = game_from_json(item)
+                self._games[game.id] = game
+        self._reviews_dir = self._path.with_name(f"{self._path.stem}-reviews")
+        for review_file in sorted(self._reviews_dir.glob("*.json")) if self._reviews_dir.is_dir() else []:
+            review = review_from_json(json.loads(review_file.read_text(encoding="utf-8")))
+            self._reviews[review.game_id] = review
 
     def save_settings(self, settings: dict[str, Any]) -> None:
         super().save_settings(settings)
@@ -57,6 +90,16 @@ class JsonFileProfileStore(InMemoryProfileStore):
         super().delete_repertoire(repertoire_id)
         self._write()
 
+    def add_games(self, games: list[Game]) -> list[str]:
+        added = super().add_games(games)
+        if added:
+            write_json(self._games_path, {"games": [game_to_json(game) for game in self._games.values()]})
+        return added
+
+    def save_review(self, review: GameReview) -> None:
+        super().save_review(review)
+        write_json(self._reviews_dir / f"{review.game_id}.json", review_to_json(review))
+
     def _write(self) -> None:
         data = {
             "settings": self._settings,
@@ -68,7 +111,11 @@ class JsonFileProfileStore(InMemoryProfileStore):
                 for item in self._repertoires.values()
             ],
         }
-        self._path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = self._path.with_suffix(".tmp")
-        temporary.write_text(json.dumps(data, indent=1), encoding="utf-8")
-        os.replace(temporary, self._path)  # never leaves a half-written file
+        write_json(self._path, data)
+
+
+def write_json(path: Path, data: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    os.replace(temporary, path)  # never leaves a half-written file

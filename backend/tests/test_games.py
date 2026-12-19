@@ -1,0 +1,93 @@
+import json
+from datetime import datetime, timezone
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from chess_analyzer.api.app import app
+from chess_analyzer.games import ChessComSource, LichessSource, UnknownPlayerError, read_games
+from chess_analyzer.games.pgn import build_game
+from chess_analyzer.storage import JsonFileProfileStore
+
+FRENCH = """[Event "Club"]
+[Date "2026.11.02"]
+[White "Anna"]
+[Black "Bela"]
+[Result "1-0"]
+[WhiteElo "1500"]
+
+1. e4 e6 2. d4 d5 3. Nc3 Bb4 4. e5 c5 1-0
+"""
+SCHOLAR = """[White "Bela"]
+[Black "Anna"]
+[Result "1-0"]
+
+1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0
+"""
+ILLEGAL = """[White "X"]
+[Black "Y"]
+
+1. e4 e5 2. Ke3 *
+"""
+NOW = datetime(2026, 12, 19, tzinfo=timezone.utc)
+
+
+def test_pgn_import_names_openings_skips_bad_games_and_repeats():
+    client = TestClient(app)
+    body = {"source": "pgn", "pgn": FRENCH + "\n" + ILLEGAL + "\n" + SCHOLAR, "limit": None}
+
+    first = client.post("/api/games/import", json=body).json()
+    again = client.post("/api/games/import", json=body).json()
+
+    assert (first["imported"], first["skipped"]) == (2, 0)
+    assert (again["imported"], again["skipped"]) == (0, 2)
+    french = next(game for game in first["games"] if game["white"] == "Anna")
+    assert french["opening"].startswith("French Defense") and french["white_elo"] == 1500
+    assert french["plies"] == 8 and french["result"] == "1-0" and french["review"] is None
+
+    listed = client.get("/api/games").json()
+    assert listed["total"] >= 2
+    detail = client.get(f"/api/games/{french['id']}").json()
+    assert detail["moves"][:2] == ["e2e4", "e7e6"] and "Nc3" in detail["pgn"]
+    assert client.get("/api/games/pgn-nope").status_code == 404
+    assert client.post("/api/games/import", json={"source": "pgn", "pgn": ILLEGAL}).status_code == 422
+    assert client.post("/api/games/import", json={"source": "chesscom", "username": "a b"}).status_code == 422
+
+
+def test_sites_are_read_newest_first_with_filters():
+    def chesscom(request: httpx.Request) -> httpx.Response:
+        if "nobody" in request.url.path:
+            return httpx.Response(404)
+        if request.url.path.endswith("/archives"):
+            return httpx.Response(200, json={"archives": ["https://api.chess.com/m/10", "https://api.chess.com/m/11"]})
+        month = int(request.url.path.rsplit("/", 1)[-1])
+        return httpx.Response(200, json={"games": [
+            {"uuid": f"r{month}", "url": f"https://www.chess.com/game/live/{month}", "pgn": SCHOLAR,
+             "time_class": "rapid", "rules": "chess", "end_time": month * 1000},
+            {"uuid": f"b{month}", "pgn": SCHOLAR, "time_class": "blitz", "rules": "chess", "end_time": month * 1000},
+        ]})
+
+    site = ChessComSource(httpx.Client(transport=httpx.MockTransport(chesscom)))
+    games = site.fetch("anna", {"rapid"}, 1, NOW)
+    assert [game.id for game in games] == ["chesscom-r11"]
+    assert games[0].user_color == "black" and games[0].time_class == "rapid"
+    with pytest.raises(UnknownPlayerError):
+        site.fetch("nobody", {"rapid"}, 10, NOW)
+
+    lines = [{"id": "abc", "variant": "standard", "speed": "blitz", "createdAt": 1_700_000_000_000, "pgn": SCHOLAR},
+             {"id": "zh", "variant": "crazyhouse", "speed": "blitz", "pgn": SCHOLAR}]
+    lichess = LichessSource("token", httpx.Client(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, text="\n".join(json.dumps(line) for line in lines)))))
+    [game] = lichess.fetch("Bela", {"blitz"}, 10, NOW)
+    assert game.id == "lichess-abc" and game.user_color == "white" and game.url == "https://lichess.org/abc"
+
+
+def test_json_store_keeps_games_in_their_own_file(tmp_path):
+    store = JsonFileProfileStore(tmp_path / "profile.json")
+    game = build_game(read_games(FRENCH)[0], "pgn", "x", NOW)
+    assert store.add_games([game, game]) == ["pgn-x"]
+
+    again = JsonFileProfileStore(tmp_path / "profile.json")
+    assert again.game("pgn-x") == game and again.game_count() == 1
+    assert (tmp_path / "profile-games.json").exists()

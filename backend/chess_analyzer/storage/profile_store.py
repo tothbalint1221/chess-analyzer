@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from typing import Any
 
-from chess_analyzer.domain import Repertoire, TrainingResult
+from chess_analyzer.domain import Game, GameReview, Repertoire, TrainingResult
 
 LOCAL_PROFILE = "local"
 FAVORITE_KINDS = ("opening:", "variation:", "line:")
@@ -58,7 +58,40 @@ class RepertoireStore(ABC):
         """Deleting one that is not there changes nothing."""
 
 
-class ProfileStore(SettingsStore, FavoriteStore, ResultStore, RepertoireStore):
+class GameStore(ABC):
+    @abstractmethod
+    def games(self, limit: int, offset: int) -> list[Game]:
+        """Newest first: by played_at, or imported_at when the date is unknown."""
+
+    @abstractmethod
+    def game_count(self) -> int: ...
+
+    @abstractmethod
+    def game(self, game_id: str) -> Game | None: ...
+
+    @abstractmethod
+    def add_games(self, games: list[Game]) -> list[str]:
+        """Saves the ones not saved yet and returns their ids; the others change nothing."""
+
+
+class ReviewStore(ABC):
+    @abstractmethod
+    def review(self, game_id: str) -> GameReview | None: ...
+
+    @abstractmethod
+    def save_review(self, review: GameReview) -> None:
+        """Adds it, or replaces the review of the same game."""
+
+    @abstractmethod
+    def review_states(self, game_ids: list[str]) -> dict[str, tuple[str, int]]:
+        """Status and number of plies done, for the given games that have a review."""
+
+    @abstractmethod
+    def pending_reviews(self) -> list[str]:
+        """Games whose review is queued or was running when the server stopped."""
+
+
+class ProfileStore(SettingsStore, FavoriteStore, ResultStore, RepertoireStore, GameStore, ReviewStore):
     """Everything saved for one profile. Code that needs only one part asks for the smaller store."""
 
     def close(self) -> None:

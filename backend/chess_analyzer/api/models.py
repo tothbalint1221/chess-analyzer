@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, StrictInt
 
@@ -156,3 +156,90 @@ class MastersResponse(BaseModel):
     """Most played first."""
     total: int
     opening: MasterOpeningResponse | None
+
+
+class ImportRequest(BaseModel):
+    source: Literal["chesscom", "lichess", "pgn"]
+    username: str | None = None
+    pgn: str | None = None
+    time_classes: list[str] = ["rapid"]
+    limit: StrictInt | None = 25
+    """10, 25, 50, 100, or null for every game (at most 2000)."""
+
+
+class ReviewStatusResponse(BaseModel):
+    status: Literal["queued", "running", "done", "failed"]
+    progress: float
+
+
+class GameSummaryResponse(BaseModel):
+    id: str
+    source: str
+    url: str | None
+    white: str
+    black: str
+    white_elo: int | None
+    black_elo: int | None
+    result: str
+    played_at: datetime | None
+    time_class: str | None
+    user_color: str | None
+    opening: str | None
+    plies: int
+    review: ReviewStatusResponse | None
+
+
+class GameDetailResponse(GameSummaryResponse):
+    start_fen: str
+    moves: list[str]
+    pgn: str
+
+
+class ImportResponse(BaseModel):
+    imported: int
+    skipped: int
+    games: list[GameSummaryResponse]
+
+
+class GameListResponse(BaseModel):
+    games: list[GameSummaryResponse]
+    total: int
+
+
+class ReviewRequest(BaseModel):
+    depth: StrictInt = 14
+    rules: Literal["chesscom", "lichess"] = "chesscom"
+
+
+class QueuedResponse(BaseModel):
+    queued: int
+
+
+class ScoreResponse(BaseModel):
+    cp: int | None
+    mate: int | None
+    """0: the side to move is checkmated."""
+
+
+class ReviewedMoveResponse(BaseModel):
+    ply: int
+    uci: str
+    san: str
+    before: ScoreResponse
+    after: ScoreResponse
+    best: str | None
+    label: str
+
+
+class AccuracyResponse(BaseModel):
+    white: float
+    black: float
+
+
+class ReviewResponse(BaseModel):
+    status: Literal["queued", "running", "done", "failed"]
+    progress: float
+    depth: int
+    rules: str
+    moves: list[ReviewedMoveResponse]
+    accuracy: AccuracyResponse | None

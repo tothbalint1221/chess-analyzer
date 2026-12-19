@@ -1,3 +1,4 @@
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -5,7 +6,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
-from chess_analyzer.domain import Repertoire, TrainingResult
+from chess_analyzer.domain import Game, GameReview, Repertoire, ReviewedMove, Score, TrainingResult
 from chess_analyzer.storage.profile_store import LOCAL_PROFILE, ProfileStore
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
@@ -123,3 +124,88 @@ class PostgresProfileStore(ProfileStore):
         self._execute(
             "DELETE FROM repertoires WHERE profile_id = %s AND id = %s", (self._profile, repertoire_id)
         )
+
+    GAME_COLUMNS = """id, source, url, white, black, white_elo, black_elo, result, played_at, time_class,
+                      user_color, opening, start_fen, moves, pgn, imported_at"""
+
+    def games(self, limit: int, offset: int) -> list[Game]:
+        rows = self._rows(
+            f"""SELECT {self.GAME_COLUMNS} FROM games WHERE profile_id = %s
+                ORDER BY coalesce(played_at, imported_at) DESC, id DESC LIMIT %s OFFSET %s""",
+            (self._profile, limit, offset),
+        )
+        return [game_from_row(row) for row in rows]
+
+    def game_count(self) -> int:
+        return self._rows("SELECT count(*) FROM games WHERE profile_id = %s", (self._profile,))[0][0]
+
+    def game(self, game_id: str) -> Game | None:
+        rows = self._rows(
+            f"SELECT {self.GAME_COLUMNS} FROM games WHERE profile_id = %s AND id = %s", (self._profile, game_id)
+        )
+        return game_from_row(rows[0]) if rows else None
+
+    def add_games(self, games: list[Game]) -> list[str]:
+        added = []
+        with self._pool.connection() as connection, connection.transaction():
+            for game in games:
+                row = connection.execute(
+                    f"""INSERT INTO games (profile_id, {self.GAME_COLUMNS})
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        ON CONFLICT (profile_id, id) DO NOTHING RETURNING id""",
+                    (self._profile, game.id, game.source, game.url, game.white, game.black, game.white_elo,
+                     game.black_elo, game.result, game.played_at, game.time_class, game.user_color, game.opening,
+                     game.start_fen, Jsonb(list(game.moves)), game.pgn, game.imported_at),
+                ).fetchone()
+                if row:
+                    added.append(row[0])
+        return added
+
+
+    def review(self, game_id: str) -> GameReview | None:
+        rows = self._rows(
+            """SELECT game_id, status, depth, rules, moves, accuracy, updated_at FROM game_reviews
+               WHERE profile_id = %s AND game_id = %s""",
+            (self._profile, game_id),
+        )
+        if not rows:
+            return None
+        game_id, status, depth, rules, moves, accuracy, updated_at = rows[0]
+        return GameReview(game_id, status, depth, rules, tuple(move_from_json(move) for move in moves),
+                          tuple(accuracy) if accuracy else None, updated_at)
+
+    def save_review(self, review: GameReview) -> None:
+        self._execute(
+            """INSERT INTO game_reviews (profile_id, game_id, status, depth, rules, moves, accuracy, updated_at)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+               ON CONFLICT (profile_id, game_id) DO UPDATE SET status = EXCLUDED.status, depth = EXCLUDED.depth,
+               rules = EXCLUDED.rules, moves = EXCLUDED.moves, accuracy = EXCLUDED.accuracy,
+               updated_at = EXCLUDED.updated_at""",
+            (self._profile, review.game_id, review.status, review.depth, review.rules,
+             Jsonb([asdict(move) for move in review.moves]),
+             Jsonb(list(review.accuracy)) if review.accuracy else None, review.updated_at),
+        )
+
+    def review_states(self, game_ids: list[str]) -> dict[str, tuple[str, int]]:
+        rows = self._rows(
+            """SELECT game_id, status, jsonb_array_length(moves) FROM game_reviews
+               WHERE profile_id = %s AND game_id = ANY(%s)""",
+            (self._profile, game_ids),
+        )
+        return {game_id: (status, done) for game_id, status, done in rows}
+
+    def pending_reviews(self) -> list[str]:
+        rows = self._rows(
+            "SELECT game_id FROM game_reviews WHERE profile_id = %s AND status IN ('queued', 'running')",
+            (self._profile,),
+        )
+        return [row[0] for row in rows]
+
+
+def move_from_json(item: dict) -> ReviewedMove:
+    return ReviewedMove(**{**item, "before": Score(**item["before"]), "after": Score(**item["after"])})
+
+def game_from_row(row: tuple) -> Game:
+    values = list(row)
+    values[13] = tuple(values[13])  # moves
+    return Game(*values)

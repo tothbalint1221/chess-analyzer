@@ -14,7 +14,13 @@ from chess_analyzer.api.models import (
     EngineResponse,
     EvaluateRequest,
     EvaluationResponse,
+    GameDetailResponse,
+    GameListResponse,
+    GameSummaryResponse,
     HintResponse,
+    ImportRequest,
+    ImportResponse,
+    QueuedResponse,
     LineStatsResponse,
     LineDetail,
     MasterMoveResponse,
@@ -31,15 +37,29 @@ from chess_analyzer.api.models import (
     RecognizedOpeningResponse,
     RepertoireRequest,
     RepertoireResponse,
+    ReviewRequest,
+    ReviewResponse,
+    ReviewStatusResponse,
+    ReviewedMoveResponse,
     StartRequest,
     StartResponse,
     StatsResponse,
 )
-from chess_analyzer.domain import Repertoire, UnknownLineError
+from chess_analyzer.domain import Game, Repertoire, UnknownLineError
 from chess_analyzer.explorer import ExplorerUnavailableError
+from chess_analyzer.games import GameSourceUnavailableError, UnknownPlayerError
 from chess_analyzer.facade import create_game_api
 from chess_analyzer.openings import UnknownOpeningError
-from chess_analyzer.services import InvalidRepertoireError, UnknownRepertoireError, UnknownSessionError
+from chess_analyzer.services import (
+    InvalidGameRequestError,
+    InvalidRepertoireError,
+    ReviewState,
+    ReviewUnavailableError,
+    UnknownGameError,
+    UnknownRepertoireError,
+    UnknownReviewError,
+    UnknownSessionError,
+)
 
 
 @asynccontextmanager
@@ -57,6 +77,9 @@ game = create_game_api()
 @app.exception_handler(UnknownLineError)
 @app.exception_handler(UnknownSessionError)
 @app.exception_handler(UnknownRepertoireError)
+@app.exception_handler(UnknownGameError)
+@app.exception_handler(UnknownPlayerError)
+@app.exception_handler(UnknownReviewError)
 async def not_found(request: Request, error: KeyError) -> JSONResponse:
     return JSONResponse(status_code=404, content={"detail": error.args[0]})
 
@@ -67,7 +90,11 @@ async def engine_unavailable(request: Request, error: EngineUnavailableError) ->
 
 
 @app.exception_handler(ExplorerUnavailableError)
-async def explorer_unavailable(request: Request, error: ExplorerUnavailableError) -> JSONResponse:
+@app.exception_handler(GameSourceUnavailableError)
+@app.exception_handler(ReviewUnavailableError)
+async def unavailable(
+    request: Request, error: ExplorerUnavailableError | GameSourceUnavailableError | ReviewUnavailableError
+) -> JSONResponse:
     return JSONResponse(status_code=503, content={"detail": str(error), "reason": error.reason})
 
 
@@ -77,7 +104,8 @@ async def superseded(request: Request, error: AnalysisSupersededError) -> JSONRe
 
 
 @app.exception_handler(InvalidRepertoireError)
-async def invalid_repertoire(request: Request, error: InvalidRepertoireError) -> JSONResponse:
+@app.exception_handler(InvalidGameRequestError)
+async def unprocessable(request: Request, error: ValueError) -> JSONResponse:
     return JSONResponse(status_code=422, content={"detail": str(error)})
 
 
@@ -203,6 +231,62 @@ def masters(fen: str) -> MastersResponse:
         total=position.total,
         opening=MasterOpeningResponse(**asdict(position.opening)) if position.opening else None,
     )
+
+
+def game_fields(game: Game, state: ReviewState | None) -> dict[str, Any]:
+    return dict(
+        id=game.id, source=game.source, url=game.url, white=game.white, black=game.black,
+        white_elo=game.white_elo, black_elo=game.black_elo, result=game.result, played_at=game.played_at,
+        time_class=game.time_class, user_color=game.user_color, opening=game.opening, plies=game.plies,
+        review=ReviewStatusResponse(status=state.status, progress=round(state.progress, 3)) if state else None,
+    )
+
+
+@app.post("/api/games/import")
+def import_games(body: ImportRequest) -> ImportResponse:
+    # A plain def: FastAPI runs it in a worker thread while the site answers.
+    result = game.import_games(body.source, body.username, body.pgn, body.time_classes, body.limit)
+    return ImportResponse(imported=result.imported, skipped=result.skipped, games=summaries(result.games))
+
+
+@app.get("/api/games")
+def games(limit: int = 50, offset: int = 0) -> GameListResponse:
+    items, total = game.games(limit, offset)
+    return GameListResponse(games=summaries(items), total=total)
+
+
+@app.get("/api/games/{game_id}")
+def game_detail(game_id: str) -> GameDetailResponse:
+    item = game.game(game_id)
+    return GameDetailResponse(**game_fields(item, game.review_states([item]).get(item.id)),
+                              start_fen=item.start_fen, moves=list(item.moves), pgn=item.pgn)
+
+
+@app.post("/api/games/review", status_code=202)
+def review_all_games(body: ReviewRequest) -> QueuedResponse:
+    return QueuedResponse(queued=game.request_all_reviews(body.depth, body.rules))
+
+
+@app.post("/api/games/{game_id}/review", status_code=202)
+def review_game(game_id: str, body: ReviewRequest) -> ReviewStatusResponse:
+    state = game.request_review(game_id, body.depth, body.rules)
+    return ReviewStatusResponse(status=state.status, progress=round(state.progress, 3))
+
+
+@app.get("/api/games/{game_id}/review")
+def game_review(game_id: str) -> ReviewResponse:
+    review = game.review(game_id)
+    state = game.review_states([game.game(game_id)])[game_id]
+    return ReviewResponse(
+        status=review.status, progress=round(state.progress, 3), depth=review.depth, rules=review.rules,
+        moves=[ReviewedMoveResponse(**asdict(move)) for move in review.moves],
+        accuracy={"white": review.accuracy[0], "black": review.accuracy[1]} if review.accuracy else None,
+    )
+
+
+def summaries(items: list[Game]) -> list[GameSummaryResponse]:
+    states = game.review_states(items)
+    return [GameSummaryResponse(**game_fields(item, states.get(item.id))) for item in items]
 
 
 def repertoire_response(repertoire: Repertoire) -> RepertoireResponse:

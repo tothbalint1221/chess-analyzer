@@ -1,0 +1,93 @@
+import time
+
+import chess
+from fastapi.testclient import TestClient
+
+from chess_analyzer.analysis import Engine, OpeningRecognizer
+from chess_analyzer.api.app import app
+from chess_analyzer.domain import EngineLine, Evaluation, Score
+from chess_analyzer.games import read_games
+from chess_analyzer.games.labels import CHESSCOM, LICHESS, label
+from chess_analyzer.games.pgn import build_game
+from chess_analyzer.openings import LichessTsvOpeningRepository
+from chess_analyzer.services import ReviewService
+from chess_analyzer.storage import InMemoryProfileStore
+from tests.test_games import NOW, SCHOLAR
+
+VALUES = {chess.PAWN: 100, chess.KNIGHT: 300, chess.BISHOP: 300, chess.ROOK: 500, chess.QUEEN: 900, chess.KING: 0}
+
+
+class MaterialEngine(Engine):
+    """Counts material and calls the first legal move best: enough to drive a review without Stockfish."""
+
+    calls = 0
+
+    @property
+    def name(self) -> str | None:
+        return "Material"
+
+    def evaluate(self, fen: str, lines: int, depth: int) -> Evaluation:
+        MaterialEngine.calls += 1
+        board = chess.Board(fen)
+        cp = sum(VALUES[piece.piece_type] * (1 if piece.color else -1) for piece in board.piece_map().values())
+        moves = list(board.legal_moves)[:lines]
+        return Evaluation(fen, depth, tuple(EngineLine(cp, None, (move.uci(),)) for move in moves))
+
+    def close(self) -> None:
+        pass
+
+
+def wait_until_done(service: ReviewService, game_id: str):
+    for _ in range(200):
+        review = service.review(game_id)
+        if review.status == "done":
+            return review
+        time.sleep(0.02)
+    raise AssertionError("the review did not finish")
+
+
+def test_labels_follow_the_rules():
+    board = chess.Board()
+    e4 = chess.Move.from_uci("e2e4")
+    even, lost = Score(20, None), Score(-400, None)
+    assert label(CHESSCOM, board, e4, even, even, "e2e4", None, False, False) == "best"
+    assert label(CHESSCOM, board, e4, even, lost, "d2d4", None, False, False) == "blunder"
+    assert label(LICHESS, board, e4, even, Score(-120, None), "d2d4", None, False, False) == "mistake"
+    assert label(CHESSCOM, board, e4, even, lost, "d2d4", None, True, False) == "book"
+    assert label(CHESSCOM, board, e4, Score(300, None), Score(150, None), "d2d4", None, False, True) == "miss"
+
+
+def test_review_runs_in_the_background_and_continues_after_a_restart():
+    store = InMemoryProfileStore()
+    game = build_game(read_games(SCHOLAR)[0], "pgn", "scholar", NOW)
+    store.add_games([game])
+    recognizer = OpeningRecognizer(LichessTsvOpeningRepository())
+    service = ReviewService(store, store, MaterialEngine(), recognizer)
+
+    state = service.request(game.id, 10, "chesscom")
+    assert state.status in ("queued", "running")
+    review = wait_until_done(service, game.id)
+    service.close()
+
+    assert [move.ply for move in review.moves] == list(range(1, game.plies + 1))
+    assert review.moves[0].label == "book" and review.moves[-1].after == Score(None, 0)
+    assert review.accuracy is not None and 0 <= review.accuracy[0] <= 100
+    assert service.states([game])[game.id].progress == 1.0
+
+    # A review that was queued when the server stopped starts again on the next start.
+    store.save_review(type(review)(game.id, "queued", 8, "lichess", review.moves[:3], None, NOW))
+    calls = MaterialEngine.calls
+    again = ReviewService(store, store, MaterialEngine(), recognizer)
+    resumed = wait_until_done(again, game.id)
+    again.close()
+    assert resumed.rules == "lichess" and len(resumed.moves) == game.plies
+    assert MaterialEngine.calls - calls <= game.plies - 3 + 1  # the first three plies were not analysed again
+
+
+def test_review_endpoints_without_an_engine():
+    client = TestClient(app)
+    [game] = client.post("/api/games/import", json={"source": "pgn", "pgn": SCHOLAR}).json()["games"]
+    assert client.get(f"/api/games/{game['id']}/review").status_code == 404
+    response = client.post(f"/api/games/{game['id']}/review", json={"depth": 12})
+    assert response.status_code == 503 and response.json()["reason"] == "no_engine"
+    assert client.post(f"/api/games/{game['id']}/review", json={"depth": 3}).status_code == 422

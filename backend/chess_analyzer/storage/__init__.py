@@ -5,21 +5,25 @@ from chess_analyzer.storage.memory_store import InMemoryProfileStore
 from chess_analyzer.storage.profile_store import (
     LOCAL_PROFILE,
     FavoriteStore,
+    GameStore,
     ProfileStore,
     RepertoireStore,
     ResultStore,
+    ReviewStore,
     SettingsStore,
     check_favorite_key,
 )
 
 __all__ = [
     "FavoriteStore",
+    "GameStore",
     "InMemoryProfileStore",
     "JsonFileProfileStore",
     "LOCAL_PROFILE",
     "ProfileStore",
     "RepertoireStore",
     "ResultStore",
+    "ReviewStore",
     "SettingsStore",
     "check_favorite_key",
 ]

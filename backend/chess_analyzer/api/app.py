@@ -17,6 +17,9 @@ from chess_analyzer.api.models import (
     HintResponse,
     LineStatsResponse,
     LineDetail,
+    MasterMoveResponse,
+    MasterOpeningResponse,
+    MastersResponse,
     LineSummary,
     MoveRequest,
     MoveResponse,
@@ -33,6 +36,7 @@ from chess_analyzer.api.models import (
     StatsResponse,
 )
 from chess_analyzer.domain import Repertoire, UnknownLineError
+from chess_analyzer.explorer import ExplorerUnavailableError
 from chess_analyzer.facade import create_game_api
 from chess_analyzer.openings import UnknownOpeningError
 from chess_analyzer.services import InvalidRepertoireError, UnknownRepertoireError, UnknownSessionError
@@ -60,6 +64,11 @@ async def not_found(request: Request, error: KeyError) -> JSONResponse:
 @app.exception_handler(EngineUnavailableError)
 async def engine_unavailable(request: Request, error: EngineUnavailableError) -> JSONResponse:
     return JSONResponse(status_code=503, content={"detail": str(error)})
+
+
+@app.exception_handler(ExplorerUnavailableError)
+async def explorer_unavailable(request: Request, error: ExplorerUnavailableError) -> JSONResponse:
+    return JSONResponse(status_code=503, content={"detail": str(error), "reason": error.reason})
 
 
 @app.exception_handler(AnalysisSupersededError)
@@ -182,6 +191,17 @@ def evaluate(body: EvaluateRequest) -> EvaluationResponse:
         fen=evaluation.fen,
         depth=evaluation.depth,
         lines=[EngineLineResponse(score_cp=line.score_cp, mate=line.mate, moves=list(line.moves)) for line in evaluation.lines],
+    )
+
+
+@app.get("/api/explorer/masters")
+def masters(fen: str) -> MastersResponse:
+    # A plain def: FastAPI runs it in a worker thread while Lichess answers.
+    position = game.masters(fen)
+    return MastersResponse(
+        moves=[MasterMoveResponse(**asdict(move)) for move in position.moves],
+        total=position.total,
+        opening=MasterOpeningResponse(**asdict(position.opening)) if position.opening else None,
     )
 
 

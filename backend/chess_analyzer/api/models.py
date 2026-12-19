@@ -135,3 +135,24 @@ class RepertoireResponse(RepertoireRequest):
     id: str
     created_at: datetime
     updated_at: datetime
+
+
+class MasterMoveResponse(BaseModel):
+    uci: str
+    san: str
+    games: int
+    white: int
+    draws: int
+    black: int
+
+
+class MasterOpeningResponse(BaseModel):
+    eco: str
+    name: str
+
+
+class MastersResponse(BaseModel):
+    moves: list[MasterMoveResponse]
+    """Most played first."""
+    total: int
+    opening: MasterOpeningResponse | None

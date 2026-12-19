@@ -7,3 +7,5 @@ os.environ.pop("DATABASE_URL", None)
 os.environ["PROFILE_FILE"] = str(Path(tempfile.mkdtemp()) / "profile.json")
 # Tests never start a real Stockfish unless a test asks for one.
 os.environ["STOCKFISH_PATH"] = ""
+# Tests never call Lichess with the real token from .env.
+os.environ["LICHESS_TOKEN"] = ""

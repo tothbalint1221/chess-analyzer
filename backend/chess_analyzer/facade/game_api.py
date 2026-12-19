@@ -1,8 +1,17 @@
 from typing import Any
 
-from chess_analyzer.domain import Evaluation, LineStats, MoveResult, Opening, RecognizedOpening, Repertoire
+from chess_analyzer.domain import (
+    Evaluation,
+    LineStats,
+    MastersPosition,
+    MoveResult,
+    Opening,
+    RecognizedOpening,
+    Repertoire,
+)
 from chess_analyzer.services import (
     AnalysisService,
+    ExplorerService,
     OpeningService,
     Profile,
     ProfileService,
@@ -22,12 +31,14 @@ class GameApi:
         profile: ProfileService,
         analysis: AnalysisService,
         repertoires: RepertoireService,
+        explorer: ExplorerService,
     ) -> None:
         self._openings = openings
         self._training = training
         self._profile = profile
         self._analysis = analysis
         self._repertoires = repertoires
+        self._explorer = explorer
 
     def openings(self) -> list[Opening]:
         return self._openings.all()
@@ -68,6 +79,9 @@ class GameApi:
     def evaluate(self, fen: str, lines: int, depth: int) -> Evaluation:
         return self._analysis.evaluate(fen, lines, depth)
 
+    def masters(self, fen: str) -> MastersPosition:
+        return self._explorer.masters(fen)
+
     def repertoires(self) -> list[Repertoire]:
         return self._repertoires.all()
 
@@ -81,8 +95,9 @@ class GameApi:
         self._repertoires.delete(repertoire_id)
 
     def close(self) -> None:
-        """Frees the engine process and the database connections when the server stops."""
+        """Frees the engine process and the network and database connections when the server stops."""
         try:
             self._analysis.close()
+            self._explorer.close()
         finally:
             self._profile.close()

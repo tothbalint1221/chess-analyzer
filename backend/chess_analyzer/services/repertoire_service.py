@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 import chess
 
 from chess_analyzer.domain import Repertoire
-from chess_analyzer.storage import ProfileStore
+from chess_analyzer.storage import FavoriteStore, RepertoireStore
 
 ID_PREFIX = "my-"
 MAX_NAME = 60
@@ -57,8 +57,9 @@ class RepertoireService:
     """Creates, changes and deletes the profile's repertoires. A new one becomes a favorite;
     deleting one removes its favorites but keeps its training results."""
 
-    def __init__(self, store: ProfileStore) -> None:
+    def __init__(self, store: RepertoireStore, favorites: FavoriteStore) -> None:
         self._store = store
+        self._favorites = favorites
 
     def all(self) -> list[Repertoire]:
         return sorted(self._store.repertoires(), key=lambda repertoire: repertoire.name.lower())
@@ -67,7 +68,7 @@ class RepertoireService:
         now = datetime.now(timezone.utc)
         repertoire = Repertoire(ID_PREFIX + secrets.token_hex(4), clean_name(name), clean_lines(lines), now, now)
         self._store.save_repertoire(repertoire)
-        self._store.add_favorite(f"opening:{repertoire.id}")
+        self._favorites.add_favorite(f"opening:{repertoire.id}")
         return repertoire
 
     def update(self, repertoire_id: str, name: str, lines: list[list[str]]) -> Repertoire:
@@ -79,9 +80,9 @@ class RepertoireService:
     def delete(self, repertoire_id: str) -> None:
         self._get(repertoire_id)
         self._store.delete_repertoire(repertoire_id)
-        for key in self._store.favorites():
+        for key in self._favorites.favorites():
             if key.split(":")[1:2] == [repertoire_id]:  # opening:<id>, variation:<id>:..., line:<id>:...
-                self._store.remove_favorite(key)
+                self._favorites.remove_favorite(key)
 
     def _get(self, repertoire_id: str) -> Repertoire:
         for repertoire in self._store.repertoires():

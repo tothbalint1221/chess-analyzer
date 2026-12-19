@@ -36,3 +36,6 @@ class ProfileService:
 
     def stats(self) -> list[LineStats]:
         return summarize(self._store.results())
+
+    def close(self) -> None:
+        self._store.close()

@@ -41,7 +41,7 @@ from chess_analyzer.services import InvalidRepertoireError, UnknownRepertoireErr
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     yield
-    game.close()  # stop the engine process with the server
+    game.close()  # stop the engine process and close database connections with the server
 
 
 app = FastAPI(title="Chess Analyzer", lifespan=lifespan)

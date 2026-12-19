@@ -4,7 +4,7 @@ from chess_analyzer.analysis.recognizer import OpeningRecognizer
 from chess_analyzer.domain import Line, Opening, Repertoire
 from chess_analyzer.openings.lichess_tsv_repository import line_id
 from chess_analyzer.openings.repository import OpeningRepository, UnknownOpeningError
-from chess_analyzer.storage import ProfileStore
+from chess_analyzer.storage import RepertoireStore
 
 UNNAMED = "Other lines"
 
@@ -28,7 +28,7 @@ def to_opening(repertoire: Repertoire, recognizer: OpeningRecognizer) -> Opening
 class RepertoireOpeningRepository(OpeningRepository):
     """The profile's repertoires as openings. Reads the store every time, so a saved change shows at once."""
 
-    def __init__(self, store: ProfileStore, recognizer: OpeningRecognizer) -> None:
+    def __init__(self, store: RepertoireStore, recognizer: OpeningRecognizer) -> None:
         self._store = store
         self._recognizer = recognizer
 

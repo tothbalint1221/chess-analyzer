@@ -34,5 +34,5 @@ def create_game_api(store: ProfileStore | None = None, engine: Engine | None = N
         TrainingService(openings, BookBot(), store),
         ProfileService(store),
         AnalysisService(recognizer, engine or create_engine()),
-        RepertoireService(store),
+        RepertoireService(store, store),
     )

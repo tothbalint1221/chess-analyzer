@@ -81,5 +81,8 @@ class GameApi:
         self._repertoires.delete(repertoire_id)
 
     def close(self) -> None:
-        """Frees the engine process when the server stops."""
-        self._analysis.close()
+        """Frees the engine process and the database connections when the server stops."""
+        try:
+            self._analysis.close()
+        finally:
+            self._profile.close()

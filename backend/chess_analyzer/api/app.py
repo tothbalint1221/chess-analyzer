@@ -18,6 +18,7 @@ from chess_analyzer.api.models import (
     GameListResponse,
     GameSummaryResponse,
     HintResponse,
+    IdeaResponse,
     ImportRequest,
     ImportResponse,
     LoadRequest,
@@ -298,13 +299,14 @@ def game_review(game_id: str) -> ReviewResponse:
     review = game.review(game_id)
     state = game.review_states([game.game(game_id)])[game_id]
     found = game.review_motifs(game_id)
+    ideas = game.review_ideas(game_id)
     return ReviewResponse(
         status=review.status, progress=round(state.progress, 3), depth=review.depth, rules=review.rules,
         moves=[
             ReviewedMoveResponse(**asdict(move), motifs=[
                 MotifResponse(kind=motif.kind, source=motif.source, targets=list(motif.targets))
                 for motif in (found[index] if index < len(found) else [])
-            ])
+            ], idea=IdeaResponse(**asdict(ideas[index])) if index < len(ideas) and ideas[index] else None)
             for index, move in enumerate(review.moves)
         ],
         accuracy={"white": review.accuracy[0], "black": review.accuracy[1]} if review.accuracy else None,

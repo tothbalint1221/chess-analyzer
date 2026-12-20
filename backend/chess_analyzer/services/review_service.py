@@ -7,6 +7,7 @@ import chess
 from chess_analyzer.analysis import Engine, EngineUnavailableError, OpeningRecognizer
 from chess_analyzer.domain import Evaluation, Game, GameReview, ReviewedMove, Score
 from chess_analyzer.domain.review import DONE, FAILED, QUEUED, RUNNING
+from chess_analyzer.games.ideas import Idea, ideas
 from chess_analyzer.games.labels import ERRORS, RULES, game_accuracy, label, mover_expectations
 from chess_analyzer.games.motifs import Motif, motifs
 from chess_analyzer.games.pgn import is_standard_start
@@ -121,6 +122,11 @@ class ReviewService:
             found.append(motifs(board, played))
             board.push(played)
         return found
+
+    def ideas(self, game_id: str) -> list[Idea | None]:
+        """For each reviewed ply, the idea its move started, such as a transposition. Worked out on
+        request like the motifs."""
+        return ideas(self._game(game_id).start_fen, list(self.review(game_id).moves))
 
     def states(self, games: list[Game]) -> dict[str, ReviewState]:
         saved = self._reviews.review_states([game.id for game in games])

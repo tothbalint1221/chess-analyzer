@@ -5,8 +5,9 @@ from fastapi.testclient import TestClient
 
 from chess_analyzer.analysis import Engine, OpeningRecognizer
 from chess_analyzer.api.app import app
-from chess_analyzer.domain import EngineLine, Evaluation, Score
+from chess_analyzer.domain import EngineLine, Evaluation, ReviewedMove, Score
 from chess_analyzer.games import read_games
+from chess_analyzer.games.ideas import Idea, ideas
 from chess_analyzer.games.labels import CHESSCOM, LICHESS, label
 from chess_analyzer.games.pgn import build_game
 from chess_analyzer.openings import LichessTsvOpeningRepository
@@ -95,3 +96,19 @@ def test_review_endpoints_without_an_engine():
     response = client.post(f"/api/games/{game['id']}/review", json={"depth": 12})
     assert response.status_code == 503 and response.json()["reason"] == "no_engine"
     assert client.post(f"/api/games/{game['id']}/review", json={"depth": 3}).status_code == 422
+
+
+def test_a_transposition_is_proven_on_the_board():
+    def reviewed(ply: int, uci: str, best: str | None) -> ReviewedMove:
+        return ReviewedMove(ply, uci, uci, Score(0, None), Score(0, None), best, "good")
+
+    # 1.e4 e5 2.d4 reaches the engine's 1.d4 e5 2.e4.
+    moves = [reviewed(1, "e2e4", "d2d4"), reviewed(2, "e7e5", "d7d5"), reviewed(3, "d2d4", "g1f3")]
+    found = ideas(chess.STARTING_FEN, moves)
+    assert found[0] == Idea("transposition", "d2d4", "d7d5", 3) and found[1:] == [None, None]
+    # 1.e4 d5 2.Nf3 is the engine's 1.Nf3 d5 2.e4. After 1.e4 f6 2.d4 the engine's move never came.
+    moves = [reviewed(1, "e2e4", "g1f3"), reviewed(2, "d7d5", None), reviewed(3, "g1f3", None)]
+    assert ideas(chess.STARTING_FEN, moves)[0] == Idea("transposition", "g1f3", None, 3)
+    moves[1] = reviewed(2, "f7f6", None)
+    moves[2] = reviewed(3, "d2d4", None)
+    assert ideas(chess.STARTING_FEN, moves)[0] is None

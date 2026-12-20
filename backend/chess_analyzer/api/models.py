@@ -232,6 +232,16 @@ class MotifResponse(BaseModel):
     targets: list[str] = Field(alias="to")
 
 
+class IdeaResponse(BaseModel):
+    kind: Literal["transposition"]
+    better: str
+    """The engine's move: the more accurate order."""
+    reply: str | None
+    """The engine's reply to the played order, when the opponent played another move."""
+    completed: int
+    """The ply where the plan was complete."""
+
+
 class ReviewedMoveResponse(BaseModel):
     ply: int
     uci: str
@@ -241,6 +251,7 @@ class ReviewedMoveResponse(BaseModel):
     best: str | None
     label: str
     motifs: list[MotifResponse] = []
+    idea: IdeaResponse | None = None
 
 
 class AccuracyResponse(BaseModel):

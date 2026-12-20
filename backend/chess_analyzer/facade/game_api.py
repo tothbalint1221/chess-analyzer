@@ -1,6 +1,7 @@
 from typing import Any
 
 from chess_analyzer.analysis import AnalysisTree
+from chess_analyzer.games.ideas import Idea
 from chess_analyzer.games.motifs import Motif
 
 from chess_analyzer.domain import (
@@ -122,6 +123,9 @@ class GameApi:
 
     def review_motifs(self, game_id: str) -> list[list[Motif]]:
         return self._reviews.motifs(game_id)
+
+    def review_ideas(self, game_id: str) -> list[Idea | None]:
+        return self._reviews.ideas(game_id)
 
     def repertoires(self) -> list[Repertoire]:
         return self._repertoires.all()

@@ -126,7 +126,7 @@ class PostgresProfileStore(ProfileStore):
         )
 
     GAME_COLUMNS = """id, source, url, white, black, white_elo, black_elo, result, played_at, time_class,
-                      user_color, opening, start_fen, moves, pgn, imported_at"""
+                      user_color, opening, start_fen, moves, pgn, imported_at, clocks"""
 
     def games(self, limit: int, offset: int) -> list[Game]:
         rows = self._rows(
@@ -151,13 +151,16 @@ class PostgresProfileStore(ProfileStore):
             for game in games:
                 row = connection.execute(
                     f"""INSERT INTO games (profile_id, {self.GAME_COLUMNS})
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                        ON CONFLICT (profile_id, id) DO NOTHING RETURNING id""",
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        ON CONFLICT (profile_id, id) DO UPDATE SET clocks = EXCLUDED.clocks
+                        WHERE games.clocks IS NULL AND EXCLUDED.clocks IS NOT NULL
+                        RETURNING id, xmax = 0""",
                     (self._profile, game.id, game.source, game.url, game.white, game.black, game.white_elo,
                      game.black_elo, game.result, game.played_at, game.time_class, game.user_color, game.opening,
-                     game.start_fen, Jsonb(list(game.moves)), game.pgn, game.imported_at),
+                     game.start_fen, Jsonb(list(game.moves)), game.pgn, game.imported_at,
+                     Jsonb(list(game.clocks)) if game.clocks else None),
                 ).fetchone()
-                if row:
+                if row and row[1]:
                     added.append(row[0])
         return added
 
@@ -208,4 +211,5 @@ def move_from_json(item: dict) -> ReviewedMove:
 def game_from_row(row: tuple) -> Game:
     values = list(row)
     values[13] = tuple(values[13])  # moves
+    values[16] = tuple(values[16]) if values[16] is not None else None  # clocks
     return Game(*values)

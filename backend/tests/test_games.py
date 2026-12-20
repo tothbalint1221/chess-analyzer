@@ -91,3 +91,9 @@ def test_json_store_keeps_games_in_their_own_file(tmp_path):
     again = JsonFileProfileStore(tmp_path / "profile.json")
     assert again.game("pgn-x") == game and again.game_count() == 1
     assert (tmp_path / "profile-games.json").exists()
+
+    # Importing it again with clocks fills them in, and they survive a restart.
+    timed = build_game(read_games(FRENCH.replace("1. e4 e6", "1. e4 { [%clk 0:03:00] } e6 { [%clk 0:02:59.5] }"))[0],
+                       "pgn", "x", NOW)
+    assert again.add_games([timed]) == []
+    assert JsonFileProfileStore(tmp_path / "profile.json").game("pgn-x").clocks[:3] == (180.0, 179.5, None)

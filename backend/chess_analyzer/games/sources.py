@@ -108,7 +108,7 @@ class LichessSource(GameSource):
 
     def fetch(self, username: str, time_classes: set[str], limit: int, imported_at: datetime) -> list[Game]:
         params = {"max": limit, "perfType": ",".join(sorted(time_classes)), "pgnInJson": "true",
-                  "clocks": "false", "evals": "false", "opening": "false"}
+                  "clocks": "true", "evals": "false", "opening": "false"}
         games: list[Game] = []
         try:
             with self._client.stream("GET", self.EXPORT.format(username), params=params,

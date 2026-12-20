@@ -8,6 +8,7 @@ from chess_analyzer.analysis import Engine, EngineUnavailableError, OpeningRecog
 from chess_analyzer.domain import Evaluation, Game, GameReview, ReviewedMove, Score
 from chess_analyzer.domain.review import DONE, FAILED, QUEUED, RUNNING
 from chess_analyzer.games.labels import ERRORS, RULES, game_accuracy, label, mover_expectations
+from chess_analyzer.games.motifs import Motif, motifs
 from chess_analyzer.games.pgn import is_standard_start
 from chess_analyzer.services.game_service import MAX_GAMES, InvalidGameRequestError, UnknownGameError
 from chess_analyzer.storage import GameStore, ReviewStore
@@ -108,6 +109,18 @@ class ReviewService:
         if review is None:
             raise UnknownReviewError(f"Game {game_id!r} has no review")
         return review
+
+    def motifs(self, game_id: str) -> list[list[Motif]]:
+        """For each reviewed ply, what the move does on the board. Worked out on request, so older
+        reviews get them too."""
+        game = self._game(game_id)
+        board = chess.Board(game.start_fen)
+        found = []
+        for move in self.review(game_id).moves:
+            played = chess.Move.from_uci(move.uci)
+            found.append(motifs(board, played))
+            board.push(played)
+        return found
 
     def states(self, games: list[Game]) -> dict[str, ReviewState]:
         saved = self._reviews.review_states([game.id for game in games])

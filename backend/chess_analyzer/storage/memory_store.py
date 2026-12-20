@@ -1,3 +1,4 @@
+from dataclasses import replace
 from typing import Any
 
 from chess_analyzer.domain import Game, GameReview, Repertoire, TrainingResult
@@ -14,6 +15,7 @@ class InMemoryProfileStore(ProfileStore):
         self._results: list[TrainingResult] = []
         self._repertoires: dict[str, Repertoire] = {}
         self._games: dict[str, Game] = {}
+        self._clocks_filled = False
         self._reviews: dict[str, GameReview] = {}
 
     def settings(self) -> dict[str, Any] | None:
@@ -61,9 +63,13 @@ class InMemoryProfileStore(ProfileStore):
     def add_games(self, games: list[Game]) -> list[str]:
         added = []
         for game in games:
-            if game.id not in self._games:
+            saved = self._games.get(game.id)
+            if saved is None:
                 self._games[game.id] = game
                 added.append(game.id)
+            elif saved.clocks is None and game.clocks is not None:
+                self._games[game.id] = replace(saved, clocks=game.clocks)
+                self._clocks_filled = True
         return added
 
     def review(self, game_id: str) -> GameReview | None:

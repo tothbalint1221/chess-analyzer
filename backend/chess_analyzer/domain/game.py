@@ -26,6 +26,9 @@ class Game:
     """UCI moves from start_fen"""
     pgn: str
     imported_at: datetime
+    clocks: tuple[float | None, ...] | None = None
+    """Seconds left on the mover's clock after each ply, from the PGN's %clk comments; None when the
+    PGN has none."""
 
     @property
     def plies(self) -> int:

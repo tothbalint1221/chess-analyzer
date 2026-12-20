@@ -22,6 +22,7 @@ from chess_analyzer.api.models import (
     ImportResponse,
     LoadRequest,
     LoadResponse,
+    MotifResponse,
     QueuedResponse,
     LineStatsResponse,
     LineDetail,
@@ -277,7 +278,8 @@ def games(limit: int = 50, offset: int = 0) -> GameListResponse:
 def game_detail(game_id: str) -> GameDetailResponse:
     item = game.game(game_id)
     return GameDetailResponse(**game_fields(item, game.review_states([item]).get(item.id)),
-                              start_fen=item.start_fen, moves=list(item.moves), pgn=item.pgn)
+                              start_fen=item.start_fen, moves=list(item.moves), pgn=item.pgn,
+                              clocks=list(item.clocks) if item.clocks else None)
 
 
 @app.post("/api/games/review", status_code=202)
@@ -295,9 +297,16 @@ def review_game(game_id: str, body: ReviewRequest) -> ReviewStatusResponse:
 def game_review(game_id: str) -> ReviewResponse:
     review = game.review(game_id)
     state = game.review_states([game.game(game_id)])[game_id]
+    found = game.review_motifs(game_id)
     return ReviewResponse(
         status=review.status, progress=round(state.progress, 3), depth=review.depth, rules=review.rules,
-        moves=[ReviewedMoveResponse(**asdict(move)) for move in review.moves],
+        moves=[
+            ReviewedMoveResponse(**asdict(move), motifs=[
+                MotifResponse(kind=motif.kind, source=motif.source, targets=list(motif.targets))
+                for motif in (found[index] if index < len(found) else [])
+            ])
+            for index, move in enumerate(review.moves)
+        ],
         accuracy={"white": review.accuracy[0], "black": review.accuracy[1]} if review.accuracy else None,
     )
 

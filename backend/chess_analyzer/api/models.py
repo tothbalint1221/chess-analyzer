@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
 
 class LineSummary(BaseModel):
@@ -193,6 +193,8 @@ class GameDetailResponse(GameSummaryResponse):
     start_fen: str
     moves: list[str]
     pgn: str
+    clocks: list[float | None] | None = None
+    """Seconds left on the mover's clock after each ply."""
 
 
 class ImportResponse(BaseModel):
@@ -221,6 +223,15 @@ class ScoreResponse(BaseModel):
     """0: the side to move is checkmated."""
 
 
+class MotifResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    kind: Literal["threat", "fork", "pin", "hanging"]
+    source: str = Field(alias="from")
+    """The square the arrows start from."""
+    targets: list[str] = Field(alias="to")
+
+
 class ReviewedMoveResponse(BaseModel):
     ply: int
     uci: str
@@ -229,6 +240,7 @@ class ReviewedMoveResponse(BaseModel):
     after: ScoreResponse
     best: str | None
     label: str
+    motifs: list[MotifResponse] = []
 
 
 class AccuracyResponse(BaseModel):

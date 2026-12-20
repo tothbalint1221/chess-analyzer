@@ -18,6 +18,7 @@ class ParsedGame:
     start_fen: str
     moves: tuple[str, ...]
     pgn: str
+    clocks: tuple[float | None, ...] | None = None
 
 
 def read_games(text: str, limit: int | None = None) -> list[ParsedGame]:
@@ -35,8 +36,14 @@ def read_games(text: str, limit: int | None = None) -> list[ParsedGame]:
         if not moves:
             continue
         exporter = chess.pgn.StringExporter(headers=True, variations=False, comments=False)
-        games.append(ParsedGame(dict(game.headers), game.board().fen(), moves, game.accept(exporter)))
+        games.append(ParsedGame(dict(game.headers), game.board().fen(), moves, game.accept(exporter), clocks(game)))
     return games
+
+
+def clocks(game: chess.pgn.Game) -> tuple[float | None, ...] | None:
+    """The %clk of each ply, in seconds; None when no ply has one."""
+    found = tuple(None if (left := node.clock()) is None else round(left, 1) for node in game.mainline())
+    return found if any(left is not None for left in found) else None
 
 
 def header_date(headers: dict[str, str]) -> datetime | None:
@@ -96,6 +103,7 @@ def build_game(
         moves=game.moves,
         pgn=game.pgn,
         imported_at=imported_at,
+        clocks=game.clocks,
     )
 
 

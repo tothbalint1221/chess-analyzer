@@ -71,7 +71,8 @@ class GameStore(ABC):
 
     @abstractmethod
     def add_games(self, games: list[Game]) -> list[str]:
-        """Saves the ones not saved yet and returns their ids; the others change nothing."""
+        """Saves the ones not saved yet and returns their ids. A game saved before without clocks
+        gets them when the new copy has them; nothing else of a saved game changes."""
 
 
 class ReviewStore(ABC):

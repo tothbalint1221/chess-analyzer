@@ -73,6 +73,10 @@ def test_review_runs_in_the_background_and_continues_after_a_restart():
     assert review.moves[0].label == "book" and review.moves[-1].after == Score(None, 0)
     assert review.accuracy is not None and 0 <= review.accuracy[0] <= 100
     assert service.states([game])[game.id].progress == 1.0
+    # 2.Qh5 pins f7 to the king; 2...Nf6 forks the queen and the loose e4 pawn.
+    found = service.motifs(game.id)
+    assert [(motif.kind, motif.targets) for motif in found[4]] == [("pin", ("f7", "e8"))]
+    assert [(motif.kind, motif.source, motif.targets) for motif in found[5]] == [("fork", "f6", ("e4", "h5"))]
 
     # A review that was queued when the server stopped starts again on the next start.
     store.save_review(type(review)(game.id, "queued", 8, "lichess", review.moves[:3], None, NOW))

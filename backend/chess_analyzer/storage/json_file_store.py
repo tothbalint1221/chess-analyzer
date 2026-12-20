@@ -12,12 +12,13 @@ DEFAULT_PROFILE_FILE = Path(__file__).resolve().parents[2] / ".local" / "profile
 
 
 def game_to_json(game: Game) -> dict[str, Any]:
-    return {**asdict(game), "moves": list(game.moves), "imported_at": game.imported_at.isoformat(),
+    return {**asdict(game), "moves": list(game.moves), "clocks": list(game.clocks) if game.clocks else None, "imported_at": game.imported_at.isoformat(),
             "played_at": game.played_at.isoformat() if game.played_at else None}
 
 
 def game_from_json(item: dict[str, Any]) -> Game:
-    return Game(**{**item, "moves": tuple(item["moves"]), "imported_at": datetime.fromisoformat(item["imported_at"]),
+    clocks = item.get("clocks")
+    return Game(**{**item, "clocks": tuple(clocks) if clocks is not None else None, "moves": tuple(item["moves"]), "imported_at": datetime.fromisoformat(item["imported_at"]),
                    "played_at": datetime.fromisoformat(item["played_at"]) if item["played_at"] else None})
 
 
@@ -92,7 +93,8 @@ class JsonFileProfileStore(InMemoryProfileStore):
 
     def add_games(self, games: list[Game]) -> list[str]:
         added = super().add_games(games)
-        if added:
+        if added or self._clocks_filled:
+            self._clocks_filled = False
             write_json(self._games_path, {"games": [game_to_json(game) for game in self._games.values()]})
         return added
 

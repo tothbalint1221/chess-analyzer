@@ -8,6 +8,7 @@ import { HttpApiClient } from '../api'
 import type { SavedGame } from '../api/GamesApiClient'
 import { DEFAULT_SETTINGS } from '../settings'
 import { GamesPage } from '../pages/GamesPage'
+import { GamePlayer } from './GamePlayer'
 import { advance, replay } from './review'
 import { useReviewLine } from './useReviewLine'
 import { reviewTree } from '../analysis/reviewTree'
@@ -70,6 +71,37 @@ test('a manual Bxh6 replaces the previous search and keeps the original return p
 test('replay keeps the side and move number from PGN starting positions', () => {
   const [, move] = replay({ start_fen: '8/8/8/8/8/8/2p2K2/7k b - - 0 42', moves: ['c2c1n'] })
   expect(move).toMatchObject({ san: 'c1=N', number: 42, turn: 'b' })
+})
+
+test('resuming a review uses its saved settings even when this device has different defaults', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  const api = new HttpApiClient()
+  const status = { status: 'running' as const, progress: 0.5 }
+  const saved = { depth: 18, rules: 'lichess' as const }
+  vi.spyOn(api, 'getGame').mockResolvedValue({
+    id: 'a', moves: ['e2e4', 'e7e5'], start_fen: DEFAULT_POSITION, white: 'Alice', black: 'Bob',
+    source: 'pgn', pgn: '1. e4 e5 *', white_elo: null, black_elo: null, user_color: null, played_at: null,
+    opening: null, plies: 2, review: status, result: '*', time_class: null,
+  })
+  vi.spyOn(api, 'getReview').mockResolvedValue({ ...status, ...saved, moves: [], accuracy: null })
+  const request = vi.spyOn(api, 'reviewGame').mockResolvedValue(status)
+  try {
+    await act(async () => root.render(<GamePlayer api={api} id="a" active settings={DEFAULT_SETTINGS}
+      options={{ depth: 10, rules: 'chesscom' }} change={vi.fn()} back={vi.fn()} onAnalyze={vi.fn()}/>))
+    const controls = container.querySelector('.review-controls')!
+    expect([...controls.querySelectorAll('select:disabled')].map(s => (s as HTMLSelectElement).value))
+      .toEqual(['18', 'lichess'])
+    expect(request).not.toHaveBeenCalled()
+    await act(async () => controls.querySelector('button')!.click())
+    expect(request).toHaveBeenCalledWith('a', saved)
+    expect(container.querySelector('progress')?.value).toBe(0.5)
+  } finally {
+    await act(async () => root.unmount())
+    vi.unstubAllGlobals()
+  }
 })
 
 test('import defaults to Rapid, review a mistake and explore the best move without changing the game', async () => {

@@ -32,6 +32,9 @@ interface Props {
 export function GamePlayer(props: Props) {
   const { game, review, error, reload, start, starting } = useGameReview(props.api, props.id)
   const status = review ?? game?.review
+  const pending = running(status)
+  // The game summary only has progress. Wait for the saved options before allowing a takeover.
+  const options = pending && review ? { depth: review.depth, rules: review.rules } : props.options
   return <section className="games-page">
     <div className="heading"><button className="back" onClick={props.back}><ArrowLeft size={17}/> My games</button>
       {game && <span>{game.white} vs {game.black} · {game.result}</span>}
@@ -39,10 +42,10 @@ export function GamePlayer(props: Props) {
     {error && <div role="alert">{error}<button onClick={reload}>Reload</button></div>}
     {!game && !error && <p>Loading game…</p>}
     {game && <Replay key={game.id + ':' + (review?.status === 'done')} api={props.api} active={props.active} game={game} review={review} settings={props.settings} onAnalyze={props.onAnalyze}>
-      <ReviewControls options={props.options} change={props.change}
-        busy={starting || running(status)} onStart={() => start(props.options)}
-        label={starting ? 'Starting…' : running(status) ? statusText(status) : status?.status === 'done' ? 'Review again' : 'Review game'}/>
-      {running(status) && <progress aria-label="Review progress" max={1} value={status!.progress}/>}
+      <ReviewControls options={options} change={props.change} resume={pending}
+        busy={starting || (pending && !review)} onStart={() => start(options)}
+        label={starting ? 'Starting…' : pending ? statusText(status) : status?.status === 'done' ? 'Review again' : 'Review game'}/>
+      {pending && <progress aria-label="Review progress" max={1} value={status!.progress}/>}
       {status?.status === 'failed' && <p role="alert">Review stopped. Check Stockfish and try again.</p>}
     </Replay>}
   </section>

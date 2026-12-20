@@ -40,7 +40,7 @@ export function useGameReview(api: GamesApiClient, id: string) {
     try {
       const status = await api.reviewGame(id, options)
       setGame(g => g && { ...g, review: status })
-      setReview(undefined)
+      if (!running(review)) setReview(undefined)
       reload()
     } catch (e) { setError(gameError(e)) }
     finally { setStarting(false) }

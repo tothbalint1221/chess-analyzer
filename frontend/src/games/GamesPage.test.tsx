@@ -1,4 +1,6 @@
 import { act } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { MoveOrder, hasIdeaBadge } from './MoveOrder'
 import { createRoot } from 'react-dom/client'
 import { DEFAULT_POSITION } from 'chess.js'
 import { expect, test, vi } from 'vitest'
@@ -7,6 +9,25 @@ import type { SavedGame } from '../api/GamesApiClient'
 import { DEFAULT_SETTINGS } from '../settings'
 import { GamesPage } from '../pages/GamesPage'
 import { replay } from './review'
+
+test('move order compares both sequences and only highlights a sound move', () => {
+  for (const example of [
+    { start_fen: 'r2qk2r/p1pnbppp/1p2pn2/3pNb2/Q2P1B2/2P5/PP2PPPP/RN2KB1R w KQkq - 4 8',
+      moves: ['e5c6', 'd8c8', 'e2e4'], label: 'good', reply: 'b6b5', expected: '8.e4 Qc8 9.Nc6' },
+    { start_fen: 'r2q1rk1/1b2bpp1/p6p/2p1N3/3Pp3/P5Q1/1P3PPP/R1B1R1K1 b - - 1 17',
+      moves: ['g8h8', 'c1e3', 'c5d4'], label: 'miss', reply: null, expected: '17...cxd4 18.Be3 Kh8' },
+  ] as const) {
+    const positions = replay({ start_fen: example.start_fen, moves: [...example.moves] })
+    const score = { cp: 0, mate: null }
+    const move = { ply: 1, uci: example.moves[0], san: positions[1].san, label: example.label,
+      best: example.moves[2], before: score, after: score,
+      idea: { kind: 'transposition' as const, better: example.moves[2], completed: 3, reply: example.reply } }
+    const html = renderToStaticMarkup(<MoveOrder move={move} positions={positions}/>)
+    expect(html).toContain(example.expected)
+    expect(html.includes('8...b5')).toBe(!!example.reply)
+    expect(hasIdeaBadge(move)).toBe(example.label === 'good')
+  }
+})
 
 test('replay keeps the side and move number from PGN starting positions', () => {
   const [, move] = replay({ start_fen: '8/8/8/8/8/8/2p2K2/7k b - - 0 42', moves: ['c2c1n'] })

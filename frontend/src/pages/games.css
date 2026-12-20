@@ -66,6 +66,14 @@
 .game-highlights:empty { display: none }
 .game-highlights button { font-size: 13px; padding: 5px 8px; text-transform: capitalize }
 .game-feedback span { color: var(--muted); font-size: 14px }
+.idea-badge, .move-order > svg { flex: none; color: var(--warning) }
+.move-order {
+  flex: 1 0 100%; display: flex; gap: 9px; align-items: flex-start; padding-top: 10px;
+  border-top: 1px solid var(--border); font-size: 14px; line-height: 1.45;
+}
+.move-order p { color: var(--muted); margin: 4px 0 0 }
+.move-order strong { color: var(--text) }
+.move-order .move-order__line { color: var(--link); font-weight: 600 }
 .review-moves { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 3px; overflow-y: auto; max-height: 36dvh }
 .review-moves button { background: transparent; justify-content: start; padding: 7px; gap: 6px; border: 1px solid transparent }
 .review-moves small { color: var(--muted); font-weight: normal }

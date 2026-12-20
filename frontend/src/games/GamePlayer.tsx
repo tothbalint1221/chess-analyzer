@@ -10,6 +10,8 @@ import { useGameReview } from './useGameReview'
 import { advance, clockText, replay, running, score, statusText, type Position } from './review'
 import { MoveBadge } from './MoveLabels'
 import { MoveEffects } from './MoveEffects'
+import { Lightbulb } from 'lucide-react'
+import { hasIdeaBadge, MoveOrder } from './MoveOrder'
 
 interface Props {
   api: GamesApiClient
@@ -156,15 +158,17 @@ function Replay({ game, review, settings, onAnalyze, children }: Pick<Props, 'se
             <strong>{detail.san} <MoveBadge label={detail.label}/> · {detail.label}</strong>
             <span>{score(detail.before)} → {score(detail.after)}</span>
             {best && <button onClick={() => { returnPly.current = ply; setPly(ply - 1); setVariation([best]) }}>Try {best.san}</button>}
+            {detail.idea && <MoveOrder move={detail} positions={positions}/>}
           </> : <span>{ply ? position.san : 'Starting position'} · Select a move or use ← →</span>}
       </div>
       <div className="review-moves">
         {positions.slice(1).map((p, i) => {
-          const label = review?.moves[i]?.label
+          const move = review?.moves[i]
           return <button key={i} style={{ gridColumn: p.turn === 'w' ? 1 : 2 }}
             ref={ply === i + 1 ? current : null} aria-current={ply === i + 1} onClick={() => go(i + 1)}>
             <small>{p.number}{p.turn === 'w' ? '.' : '…'}</small>{p.san}
-            {label && <MoveBadge label={label}/>}
+            {hasIdeaBadge(move) && <Lightbulb className="idea-badge" size={16} aria-label="Move order idea"/>}
+            {move && <MoveBadge label={move.label}/>}
           </button>
         })}
       </div>

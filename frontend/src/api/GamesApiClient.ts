@@ -39,6 +39,7 @@ export interface ReviewMotif {
   to: string[]
 }
 export interface ReviewedMove {
+  idea?: { kind: 'transposition'; better: string; reply: string | null; completed: number } | null
   motifs?: ReviewMotif[]
   ply: number
   uci: string

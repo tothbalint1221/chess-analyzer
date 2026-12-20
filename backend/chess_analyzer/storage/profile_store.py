@@ -1,9 +1,19 @@
 from abc import ABC, abstractmethod
+from dataclasses import fields
+from datetime import timedelta
 from typing import Any
 
-from chess_analyzer.domain import Game, GameReview, Repertoire, TrainingResult
+from chess_analyzer.domain import Game, GameReview, Repertoire, ReviewedMove, Score, TrainingResult
 
 LOCAL_PROFILE = "local"
+MOVE_FIELDS = {field.name for field in fields(ReviewedMove)}
+
+
+def move_from_json(item: dict[str, Any]) -> ReviewedMove:
+    """A saved reviewed move. Keys it does not know are left out, so a review saved by a newer
+    version still opens on an older one (two computers sharing one database)."""
+    known = {key: value for key, value in item.items() if key in MOVE_FIELDS}
+    return ReviewedMove(**{**known, "before": Score(**item["before"]), "after": Score(**item["after"])})
 FAVORITE_KINDS = ("opening:", "variation:", "line:")
 
 
@@ -90,6 +100,28 @@ class ReviewStore(ABC):
     @abstractmethod
     def pending_reviews(self) -> list[str]:
         """Games whose review is queued or was running when the server stopped."""
+
+    # Two servers may share one database (two computers, one at a time, or one left asleep). Each
+    # review in progress is held by one worker; the hold runs out if the worker stops renewing it.
+
+    @abstractmethod
+    def claim_review(self, worker: str, lease: timedelta) -> str | None:
+        """Gives worker the newest pending review that nobody else holds, or whose hold is older than
+        lease, and returns its game id. None when there is none."""
+
+    @abstractmethod
+    def take_review(self, review: GameReview, worker: str) -> None:
+        """Saves a new review (new settings, or after a failure) and gives it to worker, whoever held it."""
+
+    @abstractmethod
+    def reclaim_review(self, game_id: str, worker: str) -> None:
+        """Gives a queued or running review to worker, whoever held it, keeping what is saved: asking
+        for the same review again takes it over. Does nothing once it is done."""
+
+    @abstractmethod
+    def save_claimed(self, review: GameReview, worker: str) -> bool:
+        """Saves the review and renews the hold, only while worker still holds it. False when another
+        worker has taken it over."""
 
 
 class ProfileStore(SettingsStore, FavoriteStore, ResultStore, RepertoireStore, GameStore, ReviewStore):

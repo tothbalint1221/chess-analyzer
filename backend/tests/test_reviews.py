@@ -1,11 +1,12 @@
 import time
+from datetime import timedelta
 
 import chess
 from fastapi.testclient import TestClient
 
 from chess_analyzer.analysis import Engine, OpeningRecognizer
 from chess_analyzer.api.app import app
-from chess_analyzer.domain import EngineLine, Evaluation, ReviewedMove, Score
+from chess_analyzer.domain import EngineLine, Evaluation, GameReview, ReviewedMove, Score
 from chess_analyzer.games import read_games
 from chess_analyzer.games.ideas import Idea, ideas
 from chess_analyzer.games.labels import CHESSCOM, LICHESS, label
@@ -13,6 +14,7 @@ from chess_analyzer.games.pgn import build_game
 from chess_analyzer.openings import LichessTsvOpeningRepository
 from chess_analyzer.services import ReviewService
 from chess_analyzer.storage import InMemoryProfileStore
+from chess_analyzer.storage.profile_store import move_from_json
 from tests.test_games import NOW, SCHOLAR
 
 VALUES = {chess.PAWN: 100, chess.KNIGHT: 300, chess.BISHOP: 300, chess.ROOK: 500, chess.QUEEN: 900, chess.KING: 0}
@@ -112,3 +114,24 @@ def test_a_transposition_is_proven_on_the_board():
     moves[1] = reviewed(2, "f7f6", None)
     moves[2] = reviewed(3, "d2d4", None)
     assert ideas(chess.STARTING_FEN, moves)[0] is None
+
+
+def test_two_servers_never_review_the_same_game():
+    store = InMemoryProfileStore()
+    game = build_game(read_games(SCHOLAR)[0], "pgn", "scholar", NOW)
+    store.add_games([game])
+    queued = GameReview(game.id, "queued", 10, "chesscom", (), None, NOW)
+    store.save_review(queued)
+    lease = timedelta(minutes=5)
+
+    assert store.claim_review("dorm", lease) == game.id
+    assert store.claim_review("home", lease) is None  # held by the other computer
+    assert store.claim_review("home", timedelta(0)) == game.id  # the hold ran out: taken over
+    assert not store.save_claimed(queued, "dorm")  # the first one notices and stops
+    # Asking for the review again takes it back by hand.
+    store.reclaim_review(game.id, "dorm")
+    assert store.save_claimed(queued, "dorm") and not store.save_claimed(queued, "home")
+    # A review saved by a newer version with an unknown field still opens.
+    saved = {"ply": 1, "uci": "e2e4", "san": "e4", "before": {"cp": 0, "mate": None},
+             "after": {"cp": 0, "mate": None}, "best": "e2e4", "label": "book", "maia": 0.4}
+    assert move_from_json(saved).label == "book"

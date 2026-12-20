@@ -1,4 +1,5 @@
 from dataclasses import asdict
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -6,25 +7,32 @@ import psycopg
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
-from chess_analyzer.domain import Game, GameReview, Repertoire, ReviewedMove, Score, TrainingResult
-from chess_analyzer.storage.profile_store import LOCAL_PROFILE, ProfileStore
+from chess_analyzer.domain import Game, GameReview, Repertoire, TrainingResult
+from chess_analyzer.storage.profile_store import LOCAL_PROFILE, ProfileStore, move_from_json
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
+MIGRATION_LOCK = 4_172_009_311
+"""pg_advisory_lock key: two servers starting at once run the migrations one after the other."""
 
 
 def migrate(connection: psycopg.Connection) -> None:
-    """Runs the numbered .sql files that have not run yet, each in its own transaction."""
-    with connection.transaction():
-        connection.execute(
-            "CREATE TABLE IF NOT EXISTS schema_migrations (version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())"
-        )
-    done = {row[0] for row in connection.execute("SELECT version FROM schema_migrations")}
-    for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
-        if path.stem in done:
-            continue
+    """Runs the numbered .sql files that have not run yet, each in its own transaction. A session
+    lock makes a second server wait, then it sees the versions the first one applied."""
+    connection.execute("SELECT pg_advisory_lock(%s)", (MIGRATION_LOCK,))
+    try:
         with connection.transaction():
-            connection.execute(path.read_text(encoding="utf-8"))
-            connection.execute("INSERT INTO schema_migrations (version) VALUES (%s)", (path.stem,))
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS schema_migrations (version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())"
+            )
+        done = {row[0] for row in connection.execute("SELECT version FROM schema_migrations")}
+        for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
+            if path.stem in done:
+                continue
+            with connection.transaction():
+                connection.execute(path.read_text(encoding="utf-8"))
+                connection.execute("INSERT INTO schema_migrations (version) VALUES (%s)", (path.stem,))
+    finally:
+        connection.execute("SELECT pg_advisory_unlock(%s)", (MIGRATION_LOCK,))
 
 
 class PostgresProfileStore(ProfileStore):
@@ -184,9 +192,7 @@ class PostgresProfileStore(ProfileStore):
                ON CONFLICT (profile_id, game_id) DO UPDATE SET status = EXCLUDED.status, depth = EXCLUDED.depth,
                rules = EXCLUDED.rules, moves = EXCLUDED.moves, accuracy = EXCLUDED.accuracy,
                updated_at = EXCLUDED.updated_at""",
-            (self._profile, review.game_id, review.status, review.depth, review.rules,
-             Jsonb([asdict(move) for move in review.moves]),
-             Jsonb(list(review.accuracy)) if review.accuracy else None, review.updated_at),
+            self._review_values(review),
         )
 
     def review_states(self, game_ids: list[str]) -> dict[str, tuple[str, int]]:
@@ -197,6 +203,58 @@ class PostgresProfileStore(ProfileStore):
         )
         return {game_id: (status, done) for game_id, status, done in rows}
 
+    def claim_review(self, worker: str, lease: timedelta) -> str | None:
+        # SKIP LOCKED: two servers claiming at the same moment get different reviews, not the same one.
+        rows = self._rows(
+            """UPDATE game_reviews SET claimed_by = %(worker)s, claimed_at = now()
+               WHERE (profile_id, game_id) = (
+                   SELECT r.profile_id, r.game_id FROM game_reviews r
+                   JOIN games g ON g.profile_id = r.profile_id AND g.id = r.game_id
+                   WHERE r.profile_id = %(profile)s AND r.status IN ('queued', 'running')
+                     AND (r.claimed_by IS NULL OR r.claimed_by = %(worker)s OR r.claimed_at < now() - %(lease)s)
+                   ORDER BY coalesce(g.played_at, g.imported_at) DESC, g.id DESC
+                   LIMIT 1 FOR UPDATE OF r SKIP LOCKED)
+               RETURNING game_id""",
+            {"worker": worker, "profile": self._profile, "lease": lease},
+        )
+        return rows[0][0] if rows else None
+
+    def take_review(self, review: GameReview, worker: str) -> None:
+        self._execute(
+            """INSERT INTO game_reviews
+                   (profile_id, game_id, status, depth, rules, moves, accuracy, updated_at, claimed_by, claimed_at)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, now())
+               ON CONFLICT (profile_id, game_id) DO UPDATE SET status = EXCLUDED.status, depth = EXCLUDED.depth,
+               rules = EXCLUDED.rules, moves = EXCLUDED.moves, accuracy = EXCLUDED.accuracy,
+               updated_at = EXCLUDED.updated_at, claimed_by = EXCLUDED.claimed_by, claimed_at = now()""",
+            (*self._review_values(review), worker),
+        )
+
+    def reclaim_review(self, game_id: str, worker: str) -> None:
+        # Only the hold changes, on the row as it is now: moves the old holder saved meanwhile stay,
+        # and a review it finished meanwhile is not opened again.
+        self._execute(
+            """UPDATE game_reviews SET claimed_by = %s, claimed_at = now()
+               WHERE profile_id = %s AND game_id = %s AND status IN ('queued', 'running')""",
+            (worker, self._profile, game_id),
+        )
+
+    def save_claimed(self, review: GameReview, worker: str) -> bool:
+        profile, game_id, status, depth, rules, moves, accuracy, updated_at = self._review_values(review)
+        rows = self._rows(
+            """UPDATE game_reviews SET status = %s, depth = %s, rules = %s, moves = %s, accuracy = %s,
+                   updated_at = %s, claimed_at = now()
+               WHERE profile_id = %s AND game_id = %s AND claimed_by = %s
+               RETURNING game_id""",
+            (status, depth, rules, moves, accuracy, updated_at, profile, game_id, worker),
+        )
+        return bool(rows)
+
+    def _review_values(self, review: GameReview) -> tuple:
+        return (self._profile, review.game_id, review.status, review.depth, review.rules,
+                Jsonb([asdict(move) for move in review.moves]),
+                Jsonb(list(review.accuracy)) if review.accuracy else None, review.updated_at)
+
     def pending_reviews(self) -> list[str]:
         rows = self._rows(
             "SELECT game_id FROM game_reviews WHERE profile_id = %s AND status IN ('queued', 'running')",
@@ -204,9 +262,6 @@ class PostgresProfileStore(ProfileStore):
         )
         return [row[0] for row in rows]
 
-
-def move_from_json(item: dict) -> ReviewedMove:
-    return ReviewedMove(**{**item, "before": Score(**item["before"]), "after": Score(**item["after"])})
 
 def game_from_row(row: tuple) -> Game:
     values = list(row)

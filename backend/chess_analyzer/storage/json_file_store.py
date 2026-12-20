@@ -5,8 +5,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from chess_analyzer.domain import Game, GameReview, Repertoire, ReviewedMove, Score, TrainingResult
+from chess_analyzer.domain import Game, GameReview, Repertoire, TrainingResult
 from chess_analyzer.storage.memory_store import InMemoryProfileStore
+from chess_analyzer.storage.profile_store import move_from_json
 
 DEFAULT_PROFILE_FILE = Path(__file__).resolve().parents[2] / ".local" / "profile.json"
 
@@ -28,8 +29,7 @@ def review_to_json(review: GameReview) -> dict[str, Any]:
 
 
 def review_from_json(item: dict[str, Any]) -> GameReview:
-    moves = tuple(ReviewedMove(**{**move, "before": Score(**move["before"]), "after": Score(**move["after"])})
-                  for move in item["moves"])
+    moves = tuple(move_from_json(move) for move in item["moves"])
     return GameReview(**{**item, "moves": moves, "accuracy": tuple(item["accuracy"]) if item["accuracy"] else None,
                          "updated_at": datetime.fromisoformat(item["updated_at"])})
 

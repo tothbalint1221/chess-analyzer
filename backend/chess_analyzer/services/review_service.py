@@ -1,6 +1,9 @@
+import os
+import socket
 import threading
+import time
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import chess
 
@@ -18,6 +21,16 @@ MIN_DEPTH = 5
 MAX_DEPTH = 30
 SAVE_EVERY = 10
 """A review in progress is saved every this many plies, so a restart loses little."""
+LEASE = timedelta(minutes=5)
+"""A server holds the review it works on this long without renewing; after that another may take it."""
+RENEW_AFTER = 60.0
+"""Seconds between saves at the latest, which also renews the hold on slow, deep reviews."""
+WORKER_ENV = "CHESS_ANALYZER_WORKER"
+
+
+def default_worker() -> str:
+    """This computer's name, the same after a restart, so it continues its own reviews at once."""
+    return os.environ.get(WORKER_ENV) or socket.gethostname() or "local"
 
 
 class ReviewUnavailableError(RuntimeError):
@@ -56,7 +69,9 @@ class ReviewService:
     thread, newest game first. The analysis page keeps its own engine, so the two never stop
     each other. Queued and unfinished reviews continue after a restart."""
 
-    def __init__(self, store: GameStore, reviews: ReviewStore, engine: Engine, recognizer: OpeningRecognizer) -> None:
+    def __init__(self, store: GameStore, reviews: ReviewStore, engine: Engine, recognizer: OpeningRecognizer,
+                 worker: str | None = None) -> None:
+        self._worker = worker or default_worker()
         self._store = store
         self._reviews = reviews
         self._engine = engine
@@ -77,13 +92,20 @@ class ReviewService:
             current = self.review(game_id)
         except UnknownReviewError:
             current = None
-        if current and current.depth == depth and current.rules == rules and current.status != FAILED:
+        same = current is not None and current.depth == depth and current.rules == rules
+        if same and current.status == DONE:
+            return self._state(current, game)
+        if same and current.status != FAILED:
+            # Asked again while queued or running, maybe on another computer: take it over here and
+            # continue from the plies already saved.
+            self._reviews.reclaim_review(game_id, self._worker)
+            self._start()
             return self._state(current, game)
         review = GameReview(game_id, QUEUED, depth, rules, (), None, datetime.now(timezone.utc))
         with self._lock:
             if self._live is not None and self._live.game_id == game_id:
                 self._cancelled = game_id  # running with other settings: start again with these
-            self._reviews.save_review(review)
+            self._reviews.take_review(review, self._worker)
         self._start()
         return self._state(review, game)
 
@@ -178,15 +200,14 @@ class ReviewService:
             self._wake.clear()
             game = self._next()
             if game is None:
-                self._wake.wait()
+                # Wakes up on a request, or in time to take over a review whose holder went quiet.
+                self._wake.wait(LEASE.total_seconds() / 2)
                 continue
             self._run(game)
 
     def _next(self) -> Game | None:
-        games = [game for game in map(self._store.game, self._reviews.pending_reviews()) if game is not None]
-        if not games:
-            return None
-        return max(games, key=lambda game: (game.played_at or game.imported_at, game.id))
+        game_id = self._reviews.claim_review(self._worker, LEASE)
+        return self._store.game(game_id) if game_id is not None else None
 
     def _run(self, game: Game) -> None:
         review = self._reviews.review(game.id)
@@ -197,6 +218,7 @@ class ReviewService:
         for move in review.moves:
             board.push_uci(move.uci)
         book_plies = self._book_plies(game)
+        saved_at = time.monotonic()
         try:
             before, best, second = best_score(self._engine.evaluate(board.fen(), 2, review.depth), board)
             for ply in range(len(review.moves) + 1, game.plies + 1):
@@ -224,8 +246,10 @@ class ReviewService:
                     if self._cancelled == game.id:
                         continue  # stops at the top of the loop without saving over the new request
                     self._live = review
-                    if ply % SAVE_EVERY == 0:
-                        self._save(review)
+                    if ply % SAVE_EVERY == 0 or time.monotonic() - saved_at >= RENEW_AFTER:
+                        saved_at = time.monotonic()
+                        if not self._save(review):
+                            return  # taken over by another server: it continues from its own copy
                 before, best, second = after, next_best, next_second
             with self._lock:
                 if self._cancelled != game.id:
@@ -240,8 +264,9 @@ class ReviewService:
             with self._lock:
                 self._live = None
 
-    def _save(self, review: GameReview) -> None:
-        self._reviews.save_review(replace(review, updated_at=datetime.now(timezone.utc)))
+    def _save(self, review: GameReview) -> bool:
+        """Saves only while this server holds the review; False when another one took it over."""
+        return self._reviews.save_claimed(replace(review, updated_at=datetime.now(timezone.utc)), self._worker)
 
     def _book_plies(self, game: Game) -> int:
         if not is_standard_start(game.start_fen):

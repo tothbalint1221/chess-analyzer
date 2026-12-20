@@ -1,4 +1,5 @@
 from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from chess_analyzer.domain import Game, GameReview, Repertoire, TrainingResult
@@ -17,6 +18,8 @@ class InMemoryProfileStore(ProfileStore):
         self._games: dict[str, Game] = {}
         self._clocks_filled = False
         self._reviews: dict[str, GameReview] = {}
+        self._claims: dict[str, tuple[str, datetime]] = {}
+        """game id: the worker holding its review and when it last renewed the hold. Not saved."""
 
     def settings(self) -> dict[str, Any] | None:
         return self._settings
@@ -84,3 +87,34 @@ class InMemoryProfileStore(ProfileStore):
 
     def pending_reviews(self) -> list[str]:
         return [review.game_id for review in self._reviews.values() if review.status in (QUEUED, RUNNING)]
+
+    def claim_review(self, worker: str, lease: timedelta) -> str | None:
+        now = datetime.now(timezone.utc)
+
+        def free(game_id: str) -> bool:
+            holder, at = self._claims.get(game_id, (worker, now))
+            return holder == worker or now - at > lease
+
+        candidates = [self._games[game_id] for game_id in self.pending_reviews()
+                      if game_id in self._games and free(game_id)]
+        if not candidates:
+            return None
+        newest = max(candidates, key=lambda game: (game.played_at or game.imported_at, game.id))
+        self._claims[newest.id] = (worker, now)
+        return newest.id
+
+    def take_review(self, review: GameReview, worker: str) -> None:
+        self._claims[review.game_id] = (worker, datetime.now(timezone.utc))
+        self.save_review(review)
+
+    def reclaim_review(self, game_id: str, worker: str) -> None:
+        if game_id in self.pending_reviews():
+            self._claims[game_id] = (worker, datetime.now(timezone.utc))
+
+    def save_claimed(self, review: GameReview, worker: str) -> bool:
+        holder = self._claims.get(review.game_id, (worker,))[0]
+        if holder != worker:
+            return False
+        self._claims[review.game_id] = (worker, datetime.now(timezone.utc))
+        self.save_review(review)
+        return True

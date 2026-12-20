@@ -3,11 +3,6 @@
   font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 .replay-board .player span + time { margin-left: 4px }
-.review-result {
-  display: grid; align-items: center; grid-template-columns: minmax(0,1fr) auto; gap: 2px 12px;
-}
-.review-result small { color: var(--muted); font-weight: 500; grid-column: 1 / -1 }
-.review-result span { font-weight: 650; border-radius: 8px; padding: 4px 10px; background: var(--button) }
 .review-graph {
   position: relative; height: 104px; border-radius: 12px; color: var(--link);
   background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 5%, var(--input)), var(--input));
@@ -27,14 +22,92 @@
 .review-graph button:hover { transform: translate(-50%, -50%) scale(1.13) }
 .review-options summary { cursor: pointer; color: var(--muted); font-size: 13px }
 .review-options[open] summary { margin-bottom: 12px }
-.review-jump {
-  display: grid; grid-template-columns: auto 1fr auto; gap: 14px; padding: 14px 16px;
-  text-align: left; border: 1px solid color-mix(in srgb, var(--accent) 66%, var(--border));
-  background: linear-gradient(105deg, color-mix(in srgb, var(--accent) 14%, var(--panel)), var(--panel));
-  border-radius: 14px;
+@media (min-width: 761px) {
+  .game-replay .replay-board { position: sticky; top: var(--bar) }
+  .game-replay .replay-panel.card { padding: clamp(14px, 1.4vw, 22px); border-radius: 18px }
 }
-.review-jump svg:first-child { color: var(--link) }
-.review-jump small { display: block; margin-top: 3px; color: var(--muted); font-weight: 400 }
+
+/* Summary view: result, players with accuracy, graph, start button, label counts, moments, medals. */
+.review-summary { display: grid; gap: 12px }
+.review-result { display: grid; align-items: center; grid-template-columns: minmax(0,1fr) auto; gap: 2px 12px }
+.review-result small { color: var(--muted); font-weight: 500; grid-column: 1 / -1 }
+.review-result h2 { margin: 0; font-size: 22px; letter-spacing: -.01em }
+.review-result span { font-weight: 700; border-radius: 8px; padding: 4px 10px; background: var(--button) }
+
+.review-players { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+.review-player {
+  display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; gap: 10px 9px;
+  padding: 11px 12px; border-radius: 14px; border: 1px solid var(--border); background: var(--input);
+}
+.review-player[data-you] { border-color: color-mix(in srgb, var(--accent) 60%, var(--border)) }
+.review-piece {
+  width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 1px #0006 inset, 0 1px 2px #0005;
+  background: #f4f1ea;
+}
+.review-player[data-side=black] .review-piece { background: #22252b; box-shadow: 0 0 0 1px #fff3 inset }
+.review-name { display: grid; min-width: 0 }
+.review-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px }
+.review-name small { color: var(--muted); font-size: 12px }
+.review-accuracy {
+  grid-column: 1 / -1; display: flex; align-items: baseline; gap: 6px; padding: 7px 10px;
+  border-radius: 10px; --tone: #3fbf6b;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--tone) 26%, transparent) calc(var(--accuracy) * 1%), transparent 0),
+    color-mix(in srgb, var(--panel) 70%, transparent);
+}
+.review-accuracy[data-tone=mid] { --tone: #e6a919 }
+.review-accuracy[data-tone=low] { --tone: #e5484d }
+.review-accuracy b { font-size: 24px; line-height: 1; font-variant-numeric: tabular-nums; color: var(--text) }
+.review-accuracy small { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em }
+
+.review-start {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px;
+  padding: 13px 16px; border-radius: 14px; text-align: left; color: white;
+  border: 1px solid color-mix(in srgb, var(--accent) 80%, white 10%);
+  background: linear-gradient(105deg, var(--accent), color-mix(in srgb, var(--accent) 62%, #1b1430));
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.review-start strong { font-size: 16px }
+.review-start small { display: block; margin-top: 2px; opacity: .8; font-weight: 400 }
+.review-start:hover { filter: brightness(1.1) }
+
+.review-counts { width: 100%; border-collapse: separate; border-spacing: 0 2px; font-size: 14px }
+.review-counts thead th {
+  font-size: 12px; font-weight: 600; color: var(--muted); padding: 0 6px 4px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 0; width: 30%;
+}
+.review-counts tbody th {
+  display: flex; align-items: center; gap: 8px; padding: 4px 6px; font-weight: 600;
+  text-transform: capitalize; color: var(--label-color)
+}
+.review-counts tbody th span { color: var(--text) }
+.review-counts td { text-align: center; width: 30% }
+.review-counts tr[data-empty] { opacity: .45 }
+.review-counts td button, .review-counts td span {
+  display: inline-block; min-width: 34px; padding: 3px 8px; border-radius: 8px;
+  font-weight: 800; font-variant-numeric: tabular-nums; font-size: 15px;
+}
+.review-counts td button {
+  border: 0; color: var(--label-color); background: color-mix(in srgb, var(--label-color) 16%, transparent);
+}
+.review-counts tr[data-label=inaccuracy] td button { color: color-mix(in srgb, var(--label-color) 85%, white) }
+.review-counts td button:hover { background: color-mix(in srgb, var(--label-color) 30%, transparent) }
+.review-counts td span { color: var(--muted) }
+
+.review-moments h3 { margin: 4px 0 6px; font-size: 13px; color: var(--muted); font-weight: 600 }
+.review-moments ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px }
+.review-moments button {
+  width: 100%; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px;
+  padding: 8px 10px; border-radius: 11px; text-align: left; border: 1px solid transparent;
+  background: color-mix(in srgb, var(--label-color) 12%, var(--input));
+}
+.review-moments button .move-badge { width: 24px; height: 24px }
+.review-moments button strong { font-size: 14px }
+.review-moments button small { display: block; color: var(--label-color); text-transform: capitalize; font-weight: 600 }
+.review-moments button[data-label=inaccuracy] small { color: color-mix(in srgb, var(--label-color) 85%, white) }
+.review-moments button:hover, .review-moments button[aria-current] { border-color: var(--label-color) }
+.review-more { display: block; margin-top: 5px; color: var(--muted) }
+
 .review-medals { display: grid; grid-template-columns: repeat(auto-fit,minmax(125px,1fr)); gap: 7px }
 .review-medals button { gap: 6px; font-size: 13px; padding: 10px 6px; flex-wrap: wrap }
 .review-medals button span {
@@ -42,8 +115,5 @@
   background: linear-gradient(140deg, #fff4ad, #edb444); box-shadow: inset 0 0 0 2px #ffffff57;
 }
 .review-medals small { color: var(--muted) }
-.review-jump:hover, .review-medals button:hover { border-color: var(--link) }
-@media (min-width: 761px) {
-  .game-replay .replay-board { position: sticky; top: var(--bar) }
-  .game-replay .replay-panel.card { padding: clamp(14px, 1.4vw, 22px); border-radius: 18px }
-}
+.review-medals button:hover { border-color: var(--link) }
+@media (max-width: 420px) { .review-players { grid-template-columns: 1fr } }

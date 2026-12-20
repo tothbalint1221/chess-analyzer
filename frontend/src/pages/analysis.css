@@ -24,9 +24,13 @@
 
 .engine-lines { display: flex; flex-direction: column; gap: 4px }
 .engine-lines__status { margin: 0 0 2px; color: var(--muted); font-size: 13px }
-.engine-line { display: flex; align-items: baseline; gap: 4px; padding: 2px 6px; border-radius: 6px; background: var(--button); color: var(--text); font-size: 13px; line-height: 1.35 }
+.engine-line {
+  display: flex; flex: none; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 6px;
+  background: var(--button); color: var(--text); font-size: 13px; line-height: 1.35; height: calc(1.35em + 10px);
+}
 .engine-line b { flex: none; min-width: 40px }
-.engine-line__moves { display: flex; flex-wrap: wrap; min-width: 0 }
+.engine-line[aria-hidden] { visibility: hidden }
+.engine-line__moves { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none }
 .engine-line__moves button { flex: none; white-space: nowrap; padding: 3px; border: 0; border-radius: 4px; background: transparent }
 .engine-line__moves button:hover, .engine-line__moves button:focus-visible { background: var(--accent); color: white; outline-offset: -2px }
 

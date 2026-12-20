@@ -206,7 +206,7 @@ export function AnalysisPage({ api, settings, onTrain, onGames, active, initialM
       {workspace.error && <div role="alert">{workspace.error}</div>}
       {workspace.notice && <div role="status">{workspace.notice}</div>}
       {panel === 'menu' ? <AnalysisMenu setup={() => open('setup')} start={() => restart('play')}
-        saved={() => open('saved')} resume={dirty || editing || workspace.saved ? () => open('play') : undefined}
+        saved={() => open('saved')} resume={dirty || editing || workspace.saved || tree.nodes[ROOT].children.length ? () => open('play') : undefined}
         games={onGames} explore={() => open('explorer')} load={workspace.load} busy={busy}/>
         : panel === 'saved' ? <SavedAnalyses positions={workspace.positions} index={workspace.index}
           active={workspace.saved} back={workspace.back} forget={() => workspace.setSaved(undefined)}
@@ -221,7 +221,8 @@ export function AnalysisPage({ api, settings, onTrain, onGames, active, initialM
           close={() => open(current === ROOT && !tree.nodes[ROOT].children.length && standard && !workspace.branches.length ? 'menu' : 'play')}/>
         : <>
       <div className="analysis-tools">
-        <button className="back" onClick={() => open('setup')}><ArrowLeft size={16}/> <Grid2X2 size={16}/> Set up position</button>
+        <button className="back" onClick={() => open('menu')}><ArrowLeft size={16}/> Back</button>
+        <button onClick={() => open('setup')}><Grid2X2 size={16}/> Set up position</button>
         {!!workspace.branches.length && <select aria-label="Analysis branch" value={workspace.index}
           onChange={event => workspace.switchTo(Number(event.target.value))}>
           {workspace.branches.map((_, i) => <option key={i} value={i}>{i ? 'Position ' + i : 'Original analysis'}</option>)}
@@ -245,14 +246,17 @@ export function AnalysisPage({ api, settings, onTrain, onGames, active, initialM
             : evaluation ? `Stockfish · depth ${evaluation.depth}${state === 'thinking' ? ' · thinking…' : ''}`
             : 'Thinking…'}
         </p>
-        {evaluation?.lines.map((engineLine, index) =>
-          <div key={index} className="engine-line">
+        {Array.from({ length: engine.lines }, (_, index) => {
+          const engineLine = evaluation?.lines[index]
+          if (!engineLine) return <div key={index} className="engine-line" aria-hidden="true"/>
+          return <div key={index} className="engine-line">
             <b>{formatScore(engineLine)}</b>
-            <div className="engine-line__moves">
+            <div className="engine-line__moves" key={node.fen}>
               {sanLine(node.fen, engineLine.moves).map((label, i) =>
                 <button key={i} onClick={() => openLine(engineLine, i + 1)}>{label}</button>)}
             </div>
-          </div>)}
+          </div>
+        })}
       </section>}
       {!engine.enabled && <p className="engine-lines__status">Stockfish is turned off in Settings.</p>}
 

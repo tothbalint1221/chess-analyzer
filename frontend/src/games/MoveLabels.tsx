@@ -16,8 +16,26 @@ const labels: Record<Label, [symbol: string, description: string, chessComOnly?:
   blunder: ['??', 'Major loss of chances'],
 }
 
+/** Drawn glyphs: the same on every system, unlike ★ ✓ or a font's question marks. */
+const icons: Partial<Record<Label, string>> = {
+  best: 'M10 3.6l1.95 4.1 4.45.55-3.27 3.08.84 4.42L10 13.58l-3.97 2.17.84-4.42L3.6 8.25l4.45-.55z',
+  excellent: 'M2.9 10.4l2.6 2.6 5.1-5.6M9 10.4l2.6 2.6 5.5-6',
+  good: 'M5.2 10.3l3.3 3.3 6.3-6.9',
+  book: 'M4.6 5.6c1.9-.7 3.9-.5 5.4.9v8.1c-1.5-1.3-3.5-1.5-5.4-.8zM15.4 5.6c-1.9-.7-3.9-.5-5.4.9v8.1c1.5-1.3 3.5-1.5 5.4-.8z',
+  miss: 'M6.4 6.4l7.2 7.2M13.6 6.4l-7.2 7.2',
+}
+const filled: Partial<Record<Label, boolean>> = { best: true }
+
 export function MoveBadge({ label }: { label: Label }) {
-  return <b className="move-badge" data-label={label} title={label} aria-label={label}>{labels[label][0]}</b>
+  const icon = icons[label]
+  return <b className="move-badge" data-label={label} title={label} aria-label={label}>
+    <svg viewBox="0 0 20 20" aria-hidden="true">
+      <circle className="badge-disc" cx="10" cy="10" r="9"/>
+      {icon
+        ? <path className={filled[label] ? 'badge-fill' : 'badge-stroke'} d={icon}/>
+        : <text x="10" y="10.4">{labels[label][0]}</text>}
+    </svg>
+  </b>
 }
 
 export function MoveLabelSettings({ settings, update }: {

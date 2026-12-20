@@ -1,19 +1,33 @@
-[data-label=brilliant] { --label-color: #087c78 }
-[data-label=great] { --label-color: #2764cf }
-[data-label=best] { --label-color: #33782e }
-[data-label=excellent] { --label-color: #516e27 }
-[data-label=good] { --label-color: #5b6675 }
-[data-label=book] { --label-color: #795939 }
-[data-label=inaccuracy] { --label-color: #896300 }
-[data-label=mistake] { --label-color: #b44d05 }
-[data-label=miss] { --label-color: #9c286c }
-[data-label=blunder] { --label-color: #cf0024 }
+/* Fills chosen for at least 3:1 against the white glyph; inaccuracy is light, so its glyph is dark. */
+[data-label=brilliant] { --label-color: #0e9f93 }
+[data-label=great] { --label-color: #2f6fe0 }
+[data-label=best] { --label-color: #2a8f4e }
+[data-label=excellent] { --label-color: #4f8f2c }
+[data-label=good] { --label-color: #687587 }
+[data-label=book] { --label-color: #8a6236 }
+[data-label=inaccuracy] { --label-color: #f2b705; --label-ink: #241a00 }
+[data-label=mistake] { --label-color: #d0610a }
+[data-label=miss] { --label-color: #c2336f }
+[data-label=blunder] { --label-color: #d81e36 }
 
 .move-badge {
-  display: inline-grid; place-items: center; flex: none;
-  background: var(--label-color); color: white; font: bold 13px/1 system-ui, sans-serif;
-  min-width: 26px; height: 22px; border-radius: 6px;
+  display: inline-grid; place-items: center; flex: none; vertical-align: middle;
+  width: 20px; height: 20px; border-radius: 50%; line-height: 0;
+  filter: drop-shadow(0 1px 1.5px #0006);
 }
+.move-badge svg { width: 100%; height: 100%; overflow: visible }
+.badge-disc { fill: var(--label-color); stroke: #fff; stroke-width: 1.5 }
+.move-badge text {
+  fill: var(--label-ink, #fff); font: 900 10.5px/1 system-ui, 'Segoe UI', sans-serif;
+  letter-spacing: -.6px; text-anchor: middle; dominant-baseline: central;
+}
+.move-badge .badge-fill { fill: var(--label-ink, #fff) }
+.move-badge .badge-stroke {
+  fill: none; stroke: var(--label-ink, #fff); stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round;
+}
+.move-badge[data-label=book] .badge-stroke { stroke-width: 1.6 }
+.move-badge[data-label=excellent] .badge-stroke { stroke-width: 2 }
+
 .move-label-settings .choices { margin-top: 12px }
 .move-label-settings ul { list-style: none; padding: 0; margin: 14px 0 0 }
 .move-label-settings li {
@@ -22,13 +36,12 @@
 }
 .move-label-settings li + li { border-top: 1px solid var(--border) }
 .move-label-settings strong { color: var(--text); text-transform: capitalize }
-.move-label-settings .move-badge { width: 44px; height: 30px; font-size: 16px }
+.move-label-settings .move-badge { width: 30px; height: 30px }
+
 .review-board-position { position: relative; container-type: inline-size; isolation: isolate }
 .board-badge {
   position: absolute; transform: translate(-50%, -50%); pointer-events: none;
   z-index: 20; display: grid;
 }
-.board-badge .move-badge {
-  min-width: 0; width: 5cqw; height: 5cqw; border-radius: 50%; font-size: 2.45cqw;
-  box-shadow: 0 0 0 1px #fff9, 0 2px 4px #0005;
-}
+/* 42% of a square, half over the target square's top right corner. */
+.board-badge .move-badge { width: 5.25cqw; height: 5.25cqw; filter: drop-shadow(0 .25cqw .5cqw #0008) }

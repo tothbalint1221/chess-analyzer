@@ -5,50 +5,95 @@
 .motif-hanging { color: #ff907a }
 .move-effects {
   position: absolute; inset: 0; z-index: 20; pointer-events: none;
-  --glow: color-mix(in srgb, var(--label-color) 76%, white);
+  --glow: color-mix(in srgb, var(--label-color) 80%, white);
 }
-.move-effects[data-label=brilliant] { --glow: #18e5d0 }
-.move-effects[data-label=blunder] { --glow: #ff3656 }
-.move-effects[data-label=inaccuracy] { --glow: #ffcf38 }
+.move-effects[data-label=brilliant] { --glow: #1de9d4 }
+.move-effects[data-label=great] { --glow: #5b93ff }
+.move-effects[data-label=blunder] { --glow: #ff2848 }
 .move-flash { position: absolute; inset: 0; border-radius: 9px; overflow: hidden }
-.move-flash::before, .move-flash i {
+
+/* The target square lights up in the label's colour. */
+.move-flash::before {
   content: ''; position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%);
   width: 12.5%; aspect-ratio: 1; background: var(--glow); opacity: 0;
-  animation: square-pulse .54s ease-out;
+  animation: square-flash .55s ease-out;
 }
-.move-flash i {
-  border-radius: 50%; width: 270%;
-  background: radial-gradient(closest-side, transparent 76%, var(--glow) 94%, transparent);
-  animation: board-wave .82s cubic-bezier(.16,.55,.42,1) both;
-}
+/* Brilliant: a spotlight, the rest of the board dims while the square glows. */
 .move-effects[data-label=brilliant] .move-flash::before {
-  box-shadow: 0 0 0 120cqw #080b17b3;
-  animation: square-pulse .95s ease-out;
+  background: color-mix(in srgb, var(--glow) 45%, transparent);
+  box-shadow: 0 0 0 120cqw #060914a6, inset 0 0 2.2cqw var(--glow);
+  animation: spotlight 1.6s ease-in-out both;
 }
-.move-effects[data-animate=true] .board-badge .move-badge { animation: badge-pop .35s ease-out both }
+/* Blunder: two short red flashes. */
+.move-effects[data-label=blunder] .move-flash::before { animation: double-flash .5s steps(1, end) both }
+
+.move-flash .wave {
+  position: absolute; left: var(--x); top: var(--y); width: 300%; aspect-ratio: 1; border-radius: 50%;
+  background: radial-gradient(closest-side, transparent 70%, var(--glow) 90%, transparent);
+  transform: translate(-50%, -50%) scale(.04); opacity: 0;
+  animation: wave .75s cubic-bezier(.16,.55,.42,1) both;
+}
+.move-flash .wave.second { animation-delay: .32s }
+.move-effects[data-label=brilliant] .move-flash .wave { animation-delay: .2s }
+.move-effects[data-label=brilliant] .move-flash .wave.second { animation-delay: .55s }
+.move-flash .vignette {
+  position: absolute; inset: 0; opacity: 0;
+  box-shadow: inset 0 0 7cqw 1.5cqw #ff1636cc;
+  animation: vignette .7s ease-out .1s both;
+}
+
+/* The badge: a pop for most, a turn for brilliant, a drop for blunder. */
+.move-effects[data-animate=true] .board-badge .move-badge { animation: badge-pop .38s cubic-bezier(.3,1.6,.5,1) both }
+.move-effects[data-animate=true][data-label=brilliant] .board-badge .move-badge {
+  animation: badge-turn .6s cubic-bezier(.3,1.7,.5,1) .15s both;
+}
+.move-effects[data-animate=true][data-label=blunder] .board-badge .move-badge {
+  animation: badge-drop .55s cubic-bezier(.3,1.5,.5,1) both;
+}
+.sparks { position: absolute; inset: 0; z-index: -1 }
+.sparks i {
+  position: absolute; left: 50%; top: 50%; width: .9cqw; aspect-ratio: 1; margin: -.45cqw;
+  border-radius: 50%; background: #9ffff2; box-shadow: 0 0 1cqw #1de9d4; opacity: 0;
+  animation: spark .7s ease-out .3s both;
+}
 .badge-title {
-  position: absolute; top: 50%; left: 70%; z-index: -1; padding: .55cqw 1.6cqw .55cqw 2.4cqw;
+  position: absolute; top: 50%; left: 70%; z-index: -1; padding: .6cqw 1.7cqw .6cqw 2.6cqw;
   background: var(--label-color); border-radius: 8cqw; color: white; text-transform: uppercase;
-  font: italic 800 2cqw/1.35 system-ui; letter-spacing: .04em; opacity: 0;
-  animation: badge-caption 1.65s ease-out both;
+  font: italic 900 2.1cqw/1.35 system-ui, sans-serif; letter-spacing: .05em; white-space: nowrap;
+  box-shadow: 0 .3cqw .8cqw #0007; opacity: 0;
+  animation: badge-caption 1.6s ease-out .2s both;
 }
-.badge-title.left { left: auto; right: 70%; padding-inline: 1.6cqw 2.4cqw }
-@keyframes square-pulse { 0% { opacity: 0 } 22% { opacity: .63 } 100% { opacity: 0 } }
-@keyframes board-wave {
-  from { transform: translate(-50%, -50%) scale(.04); opacity: .8 }
+.badge-title.left { left: auto; right: 70%; padding-inline: 1.7cqw 2.6cqw }
+.move-effects[data-label=great] .badge-title { animation-duration: 1.1s }
+
+@keyframes square-flash { 0% { opacity: 0 } 25% { opacity: .7 } 100% { opacity: 0 } }
+@keyframes spotlight { 0% { opacity: 0 } 13%, 70% { opacity: 1 } 100% { opacity: 0 } }
+@keyframes double-flash { 0% { opacity: .8 } 24% { opacity: 0 } 48% { opacity: .8 } 72%, 100% { opacity: 0 } }
+@keyframes wave {
+  from { transform: translate(-50%, -50%) scale(.04); opacity: .85 }
   to { transform: translate(-50%, -50%) scale(1); opacity: 0 }
 }
-@keyframes badge-pop {
-  from { transform: scale(.2); opacity: 0 }
-  65% { transform: scale(1.22) }
-  to { transform: scale(1); opacity: 1 }
+@keyframes vignette { 0% { opacity: 0 } 25% { opacity: 1 } 100% { opacity: 0 } }
+@keyframes badge-pop { from { transform: scale(.2); opacity: 0 } to { transform: scale(1); opacity: 1 } }
+@keyframes badge-turn {
+  from { transform: rotate(-12deg) scale(.2); opacity: 0 }
+  to { transform: rotate(0) scale(1); opacity: 1 }
+}
+@keyframes badge-drop {
+  from { transform: translateY(-9cqw) scale(1.1); opacity: 0 }
+  30% { opacity: 1 }
+  to { transform: translateY(0) scale(1); opacity: 1 }
+}
+@keyframes spark {
+  0% { transform: rotate(var(--angle)) translateX(0) scale(1); opacity: 1 }
+  100% { transform: rotate(var(--angle)) translateX(6cqw) scale(.3); opacity: 0 }
 }
 @keyframes badge-caption {
-  0%, 9% { opacity: 0; transform: translateY(-50%) scale(.7) }
-  21%, 82% { opacity: 1; transform: translateY(-50%) scale(1) }
+  0% { opacity: 0; transform: translateY(-50%) scale(.7) }
+  15%, 80% { opacity: 1; transform: translateY(-50%) scale(1) }
   100% { opacity: 0; transform: translateY(-50%) }
 }
 @media (prefers-reduced-motion: reduce) {
-  .move-effects .move-flash, .move-effects .badge-title { display: none }
+  .move-effects .move-flash, .move-effects .badge-title, .move-effects .sparks { display: none }
   .move-effects[data-animate=true] .board-badge .move-badge { animation: none }
 }

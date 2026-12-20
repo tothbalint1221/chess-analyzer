@@ -180,12 +180,6 @@ progress { width: 100%; height: 8px; accent-color: var(--link) }
 .practice-options { display: flex; flex-wrap: wrap; gap: 8px }
 .practice-options span { flex-basis: 100%; color: var(--muted); font-size: 14px }
 .practice-options button { flex: 1 1 140px; min-height: 44px }
-.continue-session .moves { max-height: 36dvh; overflow-y: auto }
-.continue-session .moves small { width: 42px }
-.continue-session .moves span { grid-column: auto }
-.moves { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-weight: 600; min-height: 68px; align-content: start }
-.moves span:only-child:not(:has(small)) { grid-column: span 2; font-weight: 400; color: var(--muted) }
-.moves small { display: inline-block; color: var(--muted); width: 34px }
 .notice { padding: 13px; background: var(--input); border-radius: 8px }
 .warning, .picker__error { color: var(--warning) }
 @media (max-width: 980px) {
@@ -209,13 +203,11 @@ progress { width: 100%; height: 8px; accent-color: var(--link) }
   .training .notice { grid-row: 1 }
   .workspace > aside { margin-left: -26px }
   .training { gap: 12px; padding: 14px }
-  .moves { min-height: 0 }
 }
 .board square.selected { background: color-mix(in srgb, var(--accent) 45%, transparent) }
 .board cg-board square.move-dest { background: radial-gradient(circle, #101820a6 0 23%, #ffffff8c 24% 26%, transparent 27%) }
 .board cg-board square.oc.move-dest { background: radial-gradient(circle, transparent 56%, #101820bc 57% 66%, #ffffff88 67% 69%, transparent 70%) }
 .board cg-board square.move-dest:hover { background-color: color-mix(in srgb, var(--accent) 38%, transparent) }
-.moves span:last-child:not(:only-child) { color: var(--link); font-weight: 700 }
 .finish { display: grid; gap: 12px }
 .finish__nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px }
 .finish__nav button { padding: 11px 3px; gap: 3px; font-size: 13px }

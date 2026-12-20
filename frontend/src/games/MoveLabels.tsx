@@ -62,6 +62,10 @@ export function MoveLabelSettings({ settings, update }: {
       <input type="checkbox" role="switch" checked={settings.showMoveLabels}
         onChange={event => update({ showMoveLabels: event.target.checked })}/>
     </label>
+    <label className="setting-row">Piece icons in move lists
+      <input type="checkbox" role="switch" checked={settings.figurineNotation}
+        onChange={event => update({ figurineNotation: event.target.checked })}/>
+    </label>
     <label className="setting-row">Move animations
       <input type="checkbox" role="switch" checked={settings.moveAnimations}
         onChange={event => update({ moveAnimations: event.target.checked })}/>

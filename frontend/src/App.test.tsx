@@ -2,7 +2,28 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
 import { App } from './App'
+import { MoveTable } from './components/MoveTable'
 import { Chess } from 'chess.js'
+
+test('a black-to-move FEN keeps move numbers, columns and SAN when selecting a move', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  const select = vi.fn()
+  try {
+    await act(async () => root.render(<MoveTable startFen="7k/8/8/8/8/8/8/K7 b - - 0 23"
+      moves={['Kg7', 'Kb2']} ply={1} onSelect={select}/>))
+    const rows = container.querySelectorAll('li')
+    expect(rows[0].children[1].textContent).toBe('')
+    expect(rows[0].textContent).toBe('23.Kg7')
+    expect(rows[1].textContent).toBe('24.Kb2')
+    rows[1].querySelector('button')!.click()
+    expect(select).toHaveBeenCalledWith(2)
+  } finally {
+    await act(async () => root.unmount())
+    vi.unstubAllGlobals()
+  }
+})
 
 test('the chosen side survives a trip to settings and back', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)

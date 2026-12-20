@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowDownUp, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, GraduationCap, RotateCcw, Scissors, Undo2 } from 'lucide-react'
 import { Chess, DEFAULT_POSITION } from 'chess.js'
 import type { MastersApiClient } from '../api'
@@ -6,7 +6,7 @@ import { AnalysisMenu, Explorer } from '../analysis/AnalysisMenu'
 import { PositionEditor } from '../analysis/PositionEditor'
 import { useAnalysisWorkspace } from '../analysis/useAnalysisWorkspace'
 import { reviewTree, type ReviewPosition } from '../analysis/reviewTree'
-import { moveNumber } from '../analysis/importAnalysis'
+import { MoveTable, Notation } from '../components/MoveTable'
 import type { Panel } from '../components/useAppHistory'
 import { ArrowLeft, Bookmark, Compass, Grid2X2 } from 'lucide-react'
 import { SavedAnalyses } from '../analysis/SavedAnalyses'
@@ -172,17 +172,6 @@ export function AnalysisPage({ api, settings, onTrain, onGames, active, initialM
   })
 
   const line = currentLine(tree, current)
-  const moveList = useRef<HTMLOListElement>(null)
-  useEffect(() => {
-    const list = moveList.current
-    if (!active || !list) return
-    if (current === ROOT) { list.scrollTop = 0; return }
-    const row = list.querySelector('[aria-current=true]')?.getBoundingClientRect()
-    if (!row) return
-    const area = list.getBoundingClientRect()
-    if (row.top < area.top) list.scrollTop += row.top - area.top
-    else if (row.bottom > area.bottom) list.scrollTop += row.bottom - area.bottom
-  }, [active, panel, current])
   const gameOver = new Chess(node.fen).isGameOver()
   const share = best ? whiteShare(best) : 50
 
@@ -275,21 +264,14 @@ export function AnalysisPage({ api, settings, onTrain, onGames, active, initialM
       {!engine.enabled && <p className="engine-lines__status">Stockfish is turned off in Settings.</p>}
 
       {node.comment && <p className="analysis-comment">{node.comment}</p>}
-      <ol ref={moveList} className="move-list" aria-label="Moves">
-        {line.map(step => {
-          const parent = tree.nodes[step.parent!]
-          const siblings = parent.children.filter(id => id !== step.id)
-          return <Fragment key={step.id}>
-            {(parent.fen.split(' ')[1] === 'w' || parent.id === ROOT) && <li className="move-list__number">{moveNumber(parent.fen)}</li>}
-            <li><button className="move" aria-current={step.id === current} onClick={() => go(step.id)}>{step.san}</button>
-              {siblings.length > 0 && <span className="move-list__alternatives">
-                ({siblings.map(id => <button key={id} className="move move--alternative" onClick={() => go(id)}>
-                  {tree.nodes[id].san}</button>)})
-              </span>}
-            </li>
-          </Fragment>
-        })}
-      </ol>
+      <MoveTable moves={line.map(step => step.san)} startFen={tree.nodes[ROOT].fen} ply={node.ply}
+        onSelect={ply => go(line[ply - 1].id)} alternatives={i => {
+          const step = line[i]
+          return tree.nodes[step.parent!].children.filter(id => id !== step.id).map(id =>
+            <button key={id} className="move move--alternative" onClick={() => go(id)}>
+              <Notation san={tree.nodes[id].san}/>
+            </button>)
+        }}/>
 
       <div className="analysis__controls">
         <button aria-label="First position" title="First position (↑)" onClick={() => go(ROOT)}><ChevronFirst size={18}/></button>

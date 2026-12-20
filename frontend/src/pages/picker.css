@@ -14,14 +14,12 @@ fieldset.picker { min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 14px
 .line-tree details:not([open]) { padding-left: 0; border: none }
 .line-tree summary { color: var(--muted); font-weight: 600 }
 .line-tree button:hover, .line-tree summary:hover, .results button:hover, .playback button:hover { background: var(--button); color: var(--text) }
-.line-tree button[aria-pressed=true], .score button[aria-current] { color: var(--link); background: color-mix(in srgb, var(--accent) 15%, var(--input)) }
+.line-tree button[aria-pressed=true] { color: var(--link); background: color-mix(in srgb, var(--accent) 15%, var(--input)) }
 .picker .group-link { color: var(--link); font-size: 13px; padding: 2px 6px; border: 0; background: transparent }
-.transport, .score, .branch-start { display: flex; align-items: center; gap: 4px; font-size: 14px }
+.transport, .branch-start { display: flex; align-items: center; gap: 4px; font-size: 14px }
 .transport strong { margin-right: auto }
 .playback button { padding: 6px; border-radius: 6px; background: transparent; border: none }
 .transport svg { width: 17px; height: 17px }
-.score { flex-wrap: wrap; gap: 1px; margin-top: 3px }
-.score button { padding: 3px 6px }
 .branch-start { gap: 8px; cursor: pointer; color: var(--muted) }
 .branch-start input { accent-color: var(--accent); width: 16px; height: 16px }
 @container (max-width: 390px) {

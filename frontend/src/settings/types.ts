@@ -40,6 +40,7 @@ export interface Settings {
   sound: boolean
   reviewRules: ReviewOptions['rules']
   showMoveLabels: boolean
+  figurineNotation: boolean
   moveAnimations: boolean
   shortcuts: Shortcuts
   engine: EngineSettings
@@ -57,6 +58,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sound: true,
   reviewRules: 'chesscom',
   showMoveLabels: true,
+  figurineNotation: true,
   moveAnimations: true,
   shortcuts: { flip: 'f', restart: 'r', hint: 'h' },
   engine: { enabled: true, lines: 3, depth: 10, showLines: true, evalBar: true, bestMoveArrow: false },

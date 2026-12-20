@@ -113,7 +113,7 @@ export function App() {
   }
 
   return <Navigation page={page} select={setPage} name={name}>
-    <main style={{ '--preferred-board': width ? width + 'px' : undefined } as CSSProperties}>
+    <main data-figurines={settings.figurineNotation} style={{ '--preferred-board': width ? width + 'px' : undefined } as CSSProperties}>
       {warning && <div role="alert" className="profile-warning">{warning}<button onClick={reload}>Retry</button></div>}
       {page === 'stats' && <StatsPage api={api} rows={stats} onTrain={() => setPage('trainer')}/>}
       {page === 'repertoire' && <RepertoirePage api={api} onEdit={item => openAnalysis([], item)}

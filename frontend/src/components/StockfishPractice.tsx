@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { MoveTable } from './MoveTable'
+import { useEffect, useMemo, useState } from 'react'
 import { Chess } from 'chess.js'
 import { ArrowLeft } from 'lucide-react'
 import type { AnalysisApiClient, Color, MastersApiClient } from '../api'
@@ -36,7 +37,6 @@ export function StockfishPractice({ api, mode, engineAvailable, training, active
   const [message, setMessage] = useState('')
   const [failed, setFailed] = useState(false)
   const [ready, setReady] = useState(() => performance.now() + 450)
-  const list = useRef<HTMLDivElement>(null)
   const playSound = useSound(settings.sound)
   const board = useMemo(() => {
     const position = new Chess()
@@ -53,10 +53,6 @@ export function StockfishPractice({ api, mode, engineAvailable, training, active
     ? new MastersContinuation(api) : new EngineContinuation(api, depth), [api, depth, masters])
   const status = message || (over ? board.isCheckmate() ? 'Checkmate' : 'Draw'
     : bot ? opponent + ' to move' : loading ? 'Looking up master games…' : attempt ? 'Checking move…' : 'Your turn')
-
-  useEffect(() => {
-    if (list.current) list.current.scrollTop = list.current.scrollHeight
-  }, [moves, active])
 
   useEffect(() => {
     if (!active || failed || (!bot && !attempt && !loading)) return
@@ -124,8 +120,7 @@ export function StockfishPractice({ api, mode, engineAvailable, training, active
       <div><h2>{opponent} practice</h2><p>{training.names.opening} · {training.names.line}</p>
         {masters && <p>Play one of the most common master moves. The bot plays the most popular reply.</p>}
       </div>
-      <div ref={list} className="moves">{moves.map((move, i) =>
-        <span key={i}>{i % 2 === 0 && <small>{1 + i / 2}.</small>}{move}</span>)}</div>
+      <MoveTable moves={moves} ply={moves.length}/>
       <div className={message ? 'notice warning' : 'notice'} role="status">{status}</div>
       {failed && masters && engineAvailable && <button className="primary" onClick={() => {
         setSource('stockfish')

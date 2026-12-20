@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, Pause, Play, SkipBack, SkipForward } from 'lucide-react'
-import { LinePreview, notation } from '../training/catalog'
+import { MoveTable } from './MoveTable'
+import { LinePreview } from '../training/catalog'
 import type { LineDetail } from '../api'
 
 export interface Position { fen: string; lastMove?: string }
@@ -63,8 +64,6 @@ export function LinePlayback({ line, hover, active, show }: Props) {
       <button aria-label="Next move" disabled={ply === last} onClick={() => seek(ply + 1)}><ChevronRight/></button>
       <button aria-label="Last position" disabled={ply === last} onClick={() => seek(last)}><SkipForward/></button>
     </div>
-    <div className="score">{view.positions.slice(1).map(({ san }, i) =>
-      <button key={i} aria-current={ply === i + 1 ? 'step' : undefined}
-        onClick={() => seek(i + 1)}>{i % 2 ? san : notation(i, san)}</button>)}</div>
+    <MoveTable moves={view.positions.slice(1).map(p => p.san)} ply={ply} onSelect={seek}/>
   </section>
 }

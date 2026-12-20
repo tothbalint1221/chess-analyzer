@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { AnalysisApiClient } from '../api'
 import type { ReviewPosition } from '../analysis/reviewTree'
 import { useReviewLine } from './useReviewLine'
@@ -7,6 +7,8 @@ import { ArrowLeft, ArrowDownUp, ChevronFirst, ChevronLast, ChevronLeft, Chevron
 import type { GamesApiClient, ReviewOptions, SavedGame, GameReview } from '../api/GamesApiClient'
 import type { Settings } from '../settings'
 import { Board } from '../components/Board'
+import { MoveTable } from '../components/MoveTable'
+import { ReviewGraph } from './ReviewGraph'
 import { ReviewSummary } from './ReviewSummary'
 import { ReviewControls } from './ReviewControls'
 import { useGameReview } from './useGameReview'
@@ -36,7 +38,7 @@ export function GamePlayer(props: Props) {
     </div>
     {error && <div role="alert">{error}<button onClick={reload}>Reload</button></div>}
     {!game && !error && <p>Loading game…</p>}
-    {game && <Replay api={props.api} active={props.active} game={game} review={review} settings={props.settings} onAnalyze={props.onAnalyze}>
+    {game && <Replay key={game.id + ':' + (review?.status === 'done')} api={props.api} active={props.active} game={game} review={review} settings={props.settings} onAnalyze={props.onAnalyze}>
       <ReviewControls options={props.options} change={props.change}
         busy={starting || running(status)} onStart={() => start(props.options)}
         label={starting ? 'Starting…' : running(status) ? statusText(status) : status?.status === 'done' ? 'Review again' : 'Review game'}/>
@@ -56,11 +58,13 @@ function Replay({ api, active, game, review, settings, onAnalyze, children }: Pi
   const line = useReviewLine(api, active, settings.engine.enabled, settings.engine.depth)
   const { branch, seek } = line
   const [orientation, flip] = useState(game.user_color ?? 'white')
-  const current = useRef<HTMLButtonElement>(null)
+  const [stepping, setStepping] = useState(false)
+  const summary = review?.status === 'done' && review.moves.length > 0 && !stepping
   const end = positions.length - 1
   const position = branch?.moves[branch.cursor - 1] ?? positions[ply]
   const detail = review?.moves[ply - 1]
   function go(index: number) {
+    setStepping(true)
     line.clear()
     setPly(Math.max(0, Math.min(end, index)))
   }
@@ -68,15 +72,6 @@ function Replay({ api, active, game, review, settings, onAnalyze, children }: Pi
   const limit = branch ? (settings.engine.enabled ? branch.moves.length : branch.visited) : end
   const jump = branch ? seek : go
 
-  useEffect(() => {
-    const button = current.current
-    const list = button?.parentElement
-    if (!button || !list) return
-    const row = button.getBoundingClientRect()
-    const area = list.getBoundingClientRect()
-    if (row.top < area.top) list.scrollTop += row.top - area.top
-    else if (row.bottom > area.bottom) list.scrollTop += row.bottom - area.bottom
-  }, [ply, review?.status])
   useEffect(() => {
     if (!active) return
     function key(e: KeyboardEvent) {
@@ -98,6 +93,7 @@ function Replay({ api, active, game, review, settings, onAnalyze, children }: Pi
 
   if (!position) return <p role="alert">The game contains an invalid move or starting position.</p>
   function play(uci: string) {
+    setStepping(true)
     const next = advance(position.fen, uci)
     if (!branch && positions[ply + 1]?.uci === next.uci) go(ply + 1)
     else line.play(next, ply)
@@ -127,54 +123,58 @@ function Replay({ api, active, game, review, settings, onAnalyze, children }: Pi
         {!branch && detail && <MoveEffects key={ply} move={detail} orientation={orientation} settings={settings}/>}
       </div>
       {player(orientation)}
-      <div className="game-nav">
-        <button aria-label="First position" disabled={!step} onClick={() => jump(0)}><ChevronFirst/></button>
-        <button aria-label="Previous move" disabled={!step} onClick={() => jump(step - 1)}><ChevronLeft/></button>
-        <button aria-label="Next move" disabled={step === limit} onClick={() => jump(step + 1)}><ChevronRight/></button>
-        <button aria-label="Last move" disabled={step === limit} onClick={() => jump(limit)}><ChevronLast/></button>
-        <button aria-label="Flip board" onClick={() => flip(other)}><ArrowDownUp/></button>
-        <button title="Open position in Analysis" aria-label="Analyze position"
-          onClick={() => onAnalyze({ startFen: positions[0].fen, moves: game.moves, ply,
-            variation: branch?.moves.slice(0, branch.visited).map(p => p.uci) ?? [],
-            cursor: branch?.cursor ?? 0 })}><Microscope/></button>
-      </div>
     </div>
-    <div className="card replay-panel">
-      {review?.moves.length ? <ReviewSummary game={game} review={review} positions={positions} go={go} ply={ply}/>
-        : <h2>{game.opening || 'Game review'}</h2>}
-      {review?.status === 'done' ? <details className="review-options">
-        <summary>Stockfish · depth {review.depth} · {review.rules === 'chesscom' ? 'Chess.com' : 'Lichess'}-style labels</summary>
-        {children}
-      </details> : children}
-      {review && <div className="game-highlights">
-        {(['brilliant', 'great', 'inaccuracy', 'mistake', 'miss', 'blunder'] as const).map(label => {
-          const matches = review.moves.filter(m => m.label === label)
-          if (!matches.length) return null
-          const target = matches.find(m => m.ply > ply) ?? matches[0]
-          return <button key={label} data-label={label} onClick={() => go(target.ply)}
-            title={'Jump to next ' + label}>{label} · {matches.length}</button>
-        })}
-      </div>}
-      <div className="game-feedback" aria-live="polite">
-        {branch ? <TryLine branch={branch} seek={seek} close={() => go(branch.returnPly)} enabled={settings.engine.enabled}/>
-          : detail ? <>
-            <strong>{detail.san} <MoveBadge label={detail.label}/> · {detail.label}</strong>
-            <span>{score(detail.before)} → {score(detail.after)}</span>
-            {best && <button onClick={() => { setPly(ply - 1); line.play(best, ply) }}>Try {best.san}</button>}
-            {detail.idea && <MoveOrder move={detail} positions={positions}/>}
-          </> : <span>{ply ? position.san : 'Starting position'} · Select a move or use ← →</span>}
-      </div>
-      <div className="review-moves">
-        {positions.slice(1).map((p, i) => {
-          const move = review?.moves[i]
-          return <button key={i} style={{ gridColumn: p.turn === 'w' ? 1 : 2 }}
-            ref={ply === i + 1 ? current : null} aria-current={ply === i + 1} onClick={() => go(i + 1)}>
-            <small>{p.number}{p.turn === 'w' ? '.' : '…'}</small>{p.san}
-            {hasIdeaBadge(move) && <Lightbulb className="idea-badge" size={16} aria-label="Move order idea"/>}
-            {move && <MoveBadge label={move.label}/>}
-          </button>
-        })}
-      </div>
+    <div className={'card replay-panel' + (summary ? '' : ' replay-steps')}>
+      {summary ? <>
+        <ReviewSummary game={game} review={review} positions={positions} go={go} ply={ply}/>
+        <details className="review-options">
+          <summary>Stockfish · depth {review.depth} · {review.rules === 'chesscom' ? 'Chess.com' : 'Lichess'}-style labels</summary>
+          {children}
+        </details>
+      </> : <>
+        {review?.status === 'done' && review.moves.length ?
+          <button className="back" aria-label="Summary" onClick={() => { line.clear(); setStepping(false) }}>
+            <ArrowLeft size={16}/> Summary
+          </button> : <><h2>{game.opening || 'Game review'}</h2>{children}</>}
+        {review && <div className="game-highlights">
+          {(['brilliant', 'great', 'inaccuracy', 'mistake', 'miss', 'blunder'] as const).map(label => {
+            const matches = review.moves.filter(m => m.label === label)
+            if (!matches.length) return null
+            const target = matches.find(m => m.ply > ply) ?? matches[0]
+            return <button key={label} data-label={label} onClick={() => go(target.ply)}
+              title={'Jump to next ' + label}>{label} · {matches.length}</button>
+          })}
+        </div>}
+        <div className="game-feedback" aria-live="polite">
+          {branch ? <TryLine branch={branch} seek={seek} close={() => go(branch.returnPly)} enabled={settings.engine.enabled}/>
+            : detail ? <>
+              <strong>{detail.san} <MoveBadge label={detail.label}/> · {detail.label}</strong>
+              <span>{score(detail.before)} → {score(detail.after)}</span>
+              {best && <button onClick={() => { setPly(ply - 1); line.play(best, ply) }}>Try {best.san}</button>}
+              {detail.idea && <MoveOrder move={detail} positions={positions}/>}
+            </> : <span>{ply ? position.san : 'Starting position'} · Select a move or use ← →</span>}
+        </div>
+        <MoveTable startFen={positions[0].fen} moves={positions.slice(1).map(p => p.san)} ply={ply}
+          onSelect={go} badge={i => {
+            const move = review?.moves[i]
+            return move && <>
+              {hasIdeaBadge(move) && <Lightbulb className="idea-badge" size={16} aria-label="Move order idea"/>}
+              <MoveBadge label={move.label}/>
+            </>
+          }}/>
+        {!!review?.moves.length && <ReviewGraph moves={review.moves} positions={positions} ply={ply} go={go}/>}
+        <div className="game-nav">
+          <button aria-label="First position" disabled={!step} onClick={() => jump(0)}><ChevronFirst/></button>
+          <button aria-label="Previous move" disabled={!step} onClick={() => jump(step - 1)}><ChevronLeft/></button>
+          <button aria-label="Next move" disabled={step === limit} onClick={() => jump(step + 1)}><ChevronRight/></button>
+          <button aria-label="Last move" disabled={step === limit} onClick={() => jump(limit)}><ChevronLast/></button>
+          <button aria-label="Flip board" onClick={() => flip(other)}><ArrowDownUp/></button>
+          <button title="Open position in Analysis" aria-label="Analyze position"
+            onClick={() => onAnalyze({ startFen: positions[0].fen, moves: game.moves, ply,
+              variation: branch?.moves.slice(0, branch.visited).map(p => p.uci) ?? [],
+              cursor: branch?.cursor ?? 0 })}><Microscope/></button>
+        </div>
+      </>}
     </div>
   </div>
 }

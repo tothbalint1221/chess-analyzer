@@ -1,3 +1,4 @@
+import { MoveTable } from './MoveTable'
 import { ArrowLeft, RotateCcw, CircleCheck, Info, Eye, EyeOff } from 'lucide-react'
 import type { PracticeMode } from '../analysis/Continuation'
 import type { Training } from '../training/types'
@@ -30,12 +31,7 @@ export function TrainingPanel({ training, busy, onRestart, onExit, onHint, waiti
         <div className="counter">Line progress <span>{moves.length} / {settings.depth}</span></div>
         <progress value={moves.length} max={settings.depth} />
       </div>
-      <div className="moves">
-        {moves.length === 0 && <span>Play the first move on the board.</span>}
-        {moves.map((move, i) => <span key={i}>
-          {i % 2 === 0 && <small>{1 + i / 2}.</small>}{move}
-        </span>)}
-      </div>
+      {moves.length ? <MoveTable moves={moves} ply={moves.length}/> : <p>Play the first move on the board.</p>}
       <div role="status" className={feedback ? 'notice warning' : 'notice'}>
         {feedback ? <Info size={19}/> : <CircleCheck size={19}/>}
         {feedback ?? (state.done ? 'Line complete' : waiting ? 'Bot to move' : busy ? 'Checking move…' : 'Your turn')}

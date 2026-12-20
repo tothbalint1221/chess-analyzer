@@ -2,20 +2,27 @@ import { useState } from 'react'
 import { DEFAULT_POSITION } from 'chess.js'
 import { ApiError, type AnalysisApiClient } from '../api'
 import { importAnalysis } from './importAnalysis'
-import { ROOT, type MoveTree } from './moveTree'
+import { ROOT } from './moveTree'
+import type { Snapshot, SavedAnalysis } from './AnalysisRepository'
 
 import type { Panel } from '../components/useAppHistory'
-interface Snapshot {
-  tree: MoveTree
-  current: string
-  engineBase?: string
-}
 
 export function useAnalysisWorkspace(api: AnalysisApiClient, live: Snapshot, restore: (state: Snapshot) => void,
   panel: Panel, setPanel: (next: Panel) => void) {
   const [previous, setPrevious] = useState<Panel>('menu')
   const [branches, setBranches] = useState<Snapshot[]>([])
   const [index, setIndex] = useState(0)
+  const [saved, setSaved] = useState<SavedAnalysis>()
+  const positions = branches.slice()
+  positions[index] = live
+
+  function resume(item: SavedAnalysis) {
+    setSaved(item)
+    setBranches(item.positions.length > 1 ? item.positions : [])
+    setIndex(item.index)
+    restore(item.positions[item.index])
+    open('play')
+  }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -29,11 +36,9 @@ export function useAnalysisWorkspace(api: AnalysisApiClient, live: Snapshot, res
 
   function switchTo(next: number) {
     if (next === index) return
-    const copy = branches.slice()
-    copy[index] = live
-    setBranches(copy)
+    setBranches(positions)
     setIndex(next)
-    restore(copy[next])
+    restore(positions[next])
     open('play')
   }
 
@@ -49,10 +54,8 @@ export function useAnalysisWorkspace(api: AnalysisApiClient, live: Snapshot, res
         const next = { tree, current: ROOT }
         if (branches.length || live.current !== ROOT ||
           live.tree.nodes[ROOT].children.length || live.tree.nodes[ROOT].fen !== DEFAULT_POSITION) {
-          const copy = branches.slice()
-          copy[index] = live
-          setIndex(copy.length)
-          setBranches([...copy, next])
+          setIndex(positions.length)
+          setBranches([...positions, next])
         }
         restore(next)
       }
@@ -66,10 +69,12 @@ export function useAnalysisWorkspace(api: AnalysisApiClient, live: Snapshot, res
   }
 
   function reset(target: Panel) {
+    setSaved(undefined)
     setBranches([])
     setIndex(0)
     open(target)
   }
 
-  return { panel, open, back: () => open(previous), load, busy, error, notice, reset, index, branches, switchTo }
+  return { panel, open, back: () => open(previous), load, busy, error, notice, reset, index, branches, switchTo,
+    saved, setSaved, positions, resume }
 }

@@ -7,12 +7,13 @@ interface MenuProps {
   setup: () => void
   start: () => void
   games: () => void
+  saved: () => void
   explore: () => void
   load: (text: string) => void
   busy: boolean
 }
 
-export function AnalysisMenu({ setup, start, games, explore, load, busy, resume }: MenuProps) {
+export function AnalysisMenu({ setup, start, games, saved, explore, load, busy, resume }: MenuProps) {
   const [text, setText] = useState('')
   const [error, setError] = useState('')
   const input = useRef<HTMLInputElement>(null)
@@ -21,7 +22,7 @@ export function AnalysisMenu({ setup, start, games, explore, load, busy, resume 
     { title: 'New analysis', hint: 'Start from the initial position', icon: Plus, action: start },
     { title: 'My Games', hint: 'Open or review an imported game', icon: Files, action: games },
     { title: 'Opening Explorer', hint: 'Explore moves from Lichess Masters', icon: Compass, action: explore },
-    { title: 'Saved analyses', hint: 'Coming soon', icon: Bookmark, action: undefined },
+    { title: 'Saved analyses', hint: 'Reopen your analyses on this browser', icon: Bookmark, action: saved },
   ]
   return <fieldset className="analysis-menu" disabled={busy}>
     {resume && <button className="primary" onClick={resume}>Resume analysis</button>}
@@ -42,7 +43,7 @@ export function AnalysisMenu({ setup, start, games, explore, load, busy, resume 
     <button className="primary" disabled={!text.trim() || !!error} onClick={() => load(text)}>{busy ? 'Loading…' : 'Load'}</button>
     {actions.map(({ title, hint, icon: Icon, action }) =>
       <button className="analysis-action" key={title} disabled={!action} onClick={action}>
-        <Icon size={22}/><span><strong>{title}</strong><small>{hint}</small></span>{action && <ChevronRight size={16}/>}
+        <Icon size={22}/><span><strong>{title}</strong><small>{hint}</small></span><ChevronRight size={16}/>
       </button>)}
   </fieldset>
 }

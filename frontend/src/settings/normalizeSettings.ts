@@ -54,6 +54,7 @@ export function normalizeSettings(value: unknown): Settings {
     sound: bool(saved.sound, d.sound),
     reviewRules: oneOf(saved.reviewRules, ['chesscom', 'lichess'] as const, d.reviewRules),
     showMoveLabels: bool(saved.showMoveLabels, d.showMoveLabels),
+    moveAnimations: bool(saved.moveAnimations, d.moveAnimations),
     shortcuts: shortcuts(saved.shortcuts),
     engine: engine(saved.engine),
   }

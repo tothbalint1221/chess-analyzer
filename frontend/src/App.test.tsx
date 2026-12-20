@@ -151,9 +151,26 @@ test('editing a PGN side line preserves its moves, comment and cursor', async ()
     expect(container.querySelector('.move[aria-current=true]')?.textContent).toBe('d4')
     expect(container.querySelector('.analysis-comment')?.textContent).toBe('Queen pawn')
     expect(container.querySelector('.move-list')?.textContent).toContain('d5')
+    await click('Save analysis')
+    const name = container.querySelector<HTMLInputElement>('[aria-label="Analysis name"]')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name, 'My study')
+      name.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => {
+      container.querySelector('.saved-analyses form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    })
+    await click('New analysis')
+    await act(async () => [...container.querySelectorAll<HTMLButtonElement>('.analysis-action')]
+      .find(button => button.textContent?.startsWith('Saved analyses'))!.click())
+    await click('Open My study')
+    expect(container.querySelector('[aria-label="Analysis branch"]')?.children).toHaveLength(2)
+    expect(container.querySelector('.move[aria-current=true]')?.textContent).toBe('d4')
+    expect(container.querySelector('.analysis-comment')?.textContent).toBe('Queen pawn')
     await click('e4')
     expect(container.querySelector('.move-list')?.textContent).toContain('e5')
   } finally {
+    localStorage.removeItem('chess-analyzer.analyses.v1')
     await act(async () => root.unmount())
     vi.unstubAllGlobals()
   }

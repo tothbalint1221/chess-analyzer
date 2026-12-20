@@ -20,16 +20,6 @@ export function MoveBadge({ label }: { label: Label }) {
   return <b className="move-badge" data-label={label} title={label} aria-label={label}>{labels[label][0]}</b>
 }
 
-export function BoardBadge({ move, orientation }: { move: ReviewedMove; orientation: 'white' | 'black' }) {
-  const file = move.uci.charCodeAt(2) - 97
-  const rank = Number(move.uci[3]) - 1
-  const col = orientation === 'white' ? file : 7 - file
-  const row = orientation === 'white' ? 7 - rank : rank
-  return <span className="board-badge" style={{ left: (col + .8) * 12.5 + '%', top: (row + .2) * 12.5 + '%' }}>
-    <MoveBadge label={move.label}/>
-  </span>
-}
-
 export function MoveLabelSettings({ settings, update }: {
   settings: Settings
   update: (patch: Partial<Settings>) => void
@@ -53,6 +43,10 @@ export function MoveLabelSettings({ settings, update }: {
     <label className="setting-row">Show labels on the board
       <input type="checkbox" role="switch" checked={settings.showMoveLabels}
         onChange={event => update({ showMoveLabels: event.target.checked })}/>
+    </label>
+    <label className="setting-row">Move animations
+      <input type="checkbox" role="switch" checked={settings.moveAnimations}
+        onChange={event => update({ moveAnimations: event.target.checked })}/>
     </label>
   </section>
 }

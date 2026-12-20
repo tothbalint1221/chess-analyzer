@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { PracticeMode } from '../analysis/Continuation'
 import type { Page } from './Navigation'
 
-export type Panel = 'menu' | 'setup' | 'play' | 'explorer'
+export type Panel = 'menu' | 'setup' | 'play' | 'explorer' | 'saved'
 interface View {
   page: Page
   panel: Panel

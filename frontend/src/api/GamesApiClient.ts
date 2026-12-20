@@ -27,12 +27,19 @@ export interface GameSummary {
   review: ReviewStatus | null
 }
 export interface SavedGame extends GameSummary {
+  clocks?: (number | null)[] | null
   start_fen: string
   moves: string[]
   pgn: string
 }
 export interface ReviewScore { cp: number | null; mate: number | null }
+export interface ReviewMotif {
+  kind: 'threat' | 'fork' | 'pin' | 'hanging'
+  from: string
+  to: string[]
+}
 export interface ReviewedMove {
+  motifs?: ReviewMotif[]
   ply: number
   uci: string
   san: string

@@ -22,7 +22,7 @@ test('import defaults to Rapid, review a mistake and explore the best move witho
   const open = vi.fn()
   const game: SavedGame = { id: 'a', moves: ['e2e4', 'e7e5'], start_fen: DEFAULT_POSITION, white: 'Alice', black: 'Bob',
     source: 'chesscom', pgn: '1. e4 e5 *', white_elo: null, black_elo: null, user_color: 'white', played_at: null,
-    opening: null, plies: 2, review: null, result: '*', time_class: 'rapid' }
+    clocks: [599, 9.5], opening: null, plies: 2, review: null, result: '*', time_class: 'rapid' }
   const api = new HttpApiClient()
   const list = vi.spyOn(api, 'listGames').mockResolvedValue({ games: [], total: 0 })
   const request = vi.spyOn(api, 'importGames').mockResolvedValue({ imported: 1, skipped: 0, games: [game] })
@@ -30,6 +30,7 @@ test('import defaults to Rapid, review a mistake and explore the best move witho
   let reviewed = false
   const review = { status: 'done' as const, progress: 1, depth: 10, rules: 'chesscom' as const, accuracy: null,
     moves: [{ ply: 1, uci: 'e2e4', san: 'e4', best: 'd2d4', label: 'mistake' as const,
+      motifs: [{ kind: 'fork' as const, from: 'e4', to: ['d5', 'f5'] }],
       before: { cp: 10, mate: null }, after: { cp: -100, mate: null } }] }
   vi.spyOn(api, 'reviewGame').mockImplementation(async () => { reviewed = true; return review })
   vi.spyOn(api, 'getReview').mockResolvedValue(review)
@@ -51,16 +52,24 @@ test('import defaults to Rapid, review a mistake and explore the best move witho
     await click('Open game')
     await click('Review game')
     expect(api.reviewGame).toHaveBeenCalledWith(game.id, expect.objectContaining({ rules: 'lichess' }))
-    await click('mistake · 1')
+    await click('Jump to ply 1')
+    expect(container.querySelector('.player time')?.textContent).toBe('09:59')
+    expect(container.querySelectorAll('.motif-fork path').length).toBeGreaterThanOrEqual(2)
+    expect(container.querySelector('.move-flash')).not.toBeNull()
+    await act(async () => root.render(<GamesPage api={api} settings={{ ...settings, moveAnimations: false }} onAnalyze={open}/>))
+    expect(container.querySelector('.move-flash')).toBeNull()
     expect(container.querySelector('.board-badge')?.textContent).toBe('?')
     expect(container.querySelector('.game-feedback')?.textContent).toContain('mistake')
     await click('Try d4')
+    expect(container.querySelector('.review-motifs, .player time')).toBeNull()
     expect(container.querySelector('.board-badge')).toBeNull()
     await click('Analyze position')
     expect(open).toHaveBeenLastCalledWith(['d2d4'])
     await click('Return to game')
+    await click('mistake · 1')
     expect(container.querySelector('.game-feedback')?.textContent).toContain('mistake')
     await click('Last move')
+    expect(container.querySelector('[aria-label="black remaining time"]')?.textContent).toBe('00:09.5')
     await click('Analyze position')
     expect(open).toHaveBeenLastCalledWith(game.moves)
   } finally {

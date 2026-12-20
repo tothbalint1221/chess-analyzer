@@ -62,15 +62,6 @@
 .game-nav svg { width: 19px }
 .replay-panel.card { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; margin-top: 39px }
 .replay-panel.card h2 { margin: 0 }
-.review-graph { height: 62px; display: flex; border-radius: 6px; overflow: hidden; position: relative; background: #292b31 }
-.review-graph::after { content: ''; position: absolute; inset: 50% 0 auto; border-top: 1px dashed #8889; pointer-events: none }
-.review-graph button { flex: 1; min-width: 0; padding: 0; align-items: end; border: 0; background: transparent; border-radius: 0 }
-.review-graph button span { width: 100%; background: #e6e8ed }
-.review-graph button:is(:hover,[aria-current=true]) { position: relative; z-index: 1 }
-.review-graph button:is(:hover,[aria-current=true])::after {
-  content: ''; position: absolute; top: 0; bottom: 0; width: 3px; background: var(--accent);
-}
-.game-feedback button { padding: 5px 9px; font-size: 13px }
 .game-highlights { display: flex; flex-wrap: wrap; gap: 5px }
 .game-highlights:empty { display: none }
 .game-highlights button { font-size: 13px; padding: 5px 8px; text-transform: capitalize }

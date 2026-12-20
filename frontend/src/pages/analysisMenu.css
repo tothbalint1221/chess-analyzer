@@ -3,6 +3,13 @@
   gap: 12px; margin: 0; padding: 0; border: 0;
 }
 .analysis-menu h2 { margin: 0 }
+.saved-analyses { display: grid; gap: 12px; min-width: 0 }
+.saved-analyses .back { justify-self: start }
+.saved-analyses small { display: block; color: var(--muted); font-weight: normal }
+.saved-analyses form, .saved-analyses > div { display: flex; gap: 6px; flex-wrap: wrap }
+.saved-analyses input { flex: 1 1 165px; min-width: 0; padding: 10px; border-radius: 8px; color: var(--text); background: var(--button); border: 1px solid var(--border) }
+.saved-analyses > div button:first-child { flex: 1; justify-content: flex-start; text-align: left; overflow-wrap: anywhere }
+.saved-analyses button svg { flex-shrink: 0 }
 .analysis-menu small, .masters-list small, .analysis__panel > small { color: var(--muted); line-height: 1.4 }
 .analysis-input { display: flex; align-items: center; border-radius: 9px; background: var(--button); border: 1px solid var(--border) }
 .analysis-input:focus-within { border-color: var(--accent) }

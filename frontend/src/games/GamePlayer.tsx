@@ -4,11 +4,12 @@ import { ArrowLeft, ArrowDownUp, ChevronFirst, ChevronLast, ChevronLeft, Chevron
 import type { GamesApiClient, ReviewOptions, SavedGame, GameReview } from '../api/GamesApiClient'
 import type { Settings } from '../settings'
 import { Board } from '../components/Board'
-import { whiteShare } from '../analysis'
+import { ReviewSummary } from './ReviewSummary'
 import { ReviewControls } from './ReviewControls'
 import { useGameReview } from './useGameReview'
-import { advance, replay, running, score, statusText, type Position } from './review'
-import { BoardBadge, MoveBadge } from './MoveLabels'
+import { advance, clockText, replay, running, score, statusText, type Position } from './review'
+import { MoveBadge } from './MoveLabels'
+import { MoveEffects } from './MoveEffects'
 
 interface Props {
   api: GamesApiClient
@@ -102,9 +103,14 @@ function Replay({ game, review, settings, onAnalyze, children }: Pick<Props, 'se
   const other = orientation === 'white' ? 'black' : 'white'
   function player(side: 'white' | 'black') {
     const accuracy = review?.accuracy?.[side]
+    const lastPly = positions[ply].turn === side[0] ? ply : ply - 1
+    const seconds = !variation.length && lastPly > 0 ? game.clocks?.[lastPly - 1] : null
     return <div className="player"><i className={'piece-dot ' + side}/>{game[side]}
       <small>{side === 'white' ? game.white_elo : game.black_elo}</small>
       {accuracy != null && <span title="Accuracy">{accuracy.toFixed(1)}%</span>}
+      {seconds != null && <time aria-label={side + ' remaining time'} dateTime={'PT' + seconds + 'S'}>
+        {clockText(seconds)}
+      </time>}
     </div>
   }
   const best = detail?.best && detail.best !== detail.uci && ply > 0
@@ -114,7 +120,7 @@ function Replay({ game, review, settings, onAnalyze, children }: Pick<Props, 'se
       {player(other)}
       <div className="review-board-position">
         <Board fen={position.fen} orientation={orientation} settings={settings} lastMove={position.uci || undefined} onMove={play}/>
-        {settings.showMoveLabels && !variation.length && detail && <BoardBadge move={detail} orientation={orientation}/>}
+        {!variation.length && detail && <MoveEffects key={ply} move={detail} orientation={orientation} settings={settings}/>}
       </div>
       {player(orientation)}
       <div className="game-nav">
@@ -128,16 +134,12 @@ function Replay({ game, review, settings, onAnalyze, children }: Pick<Props, 'se
       </div>
     </div>
     <div className="card replay-panel">
-      <h2>{game.opening || 'Game review'}</h2>
-      {children}
-      {review && <p className="review-caption">Stockfish · depth {review.depth} · {review.rules === 'chesscom' ? 'Chess.com' : 'Lichess'}-style labels</p>}
-      {!!review?.moves.length && <div className="review-graph" aria-label="Evaluation by move">
-        {review.moves.map(m => <button key={m.ply} title={m.san + ' ' + score(m.after)}
-          aria-label={'Jump to ply ' + m.ply} tabIndex={-1} aria-current={m.ply === ply} onClick={() => go(m.ply)}>
-          <span style={{ height: (m.after.mate === 0 ? (positions[m.ply]?.turn === 'w' ? 100 : 0)
-            : whiteShare({ score_cp: m.after.cp, mate: m.after.mate })) + '%' }}/>
-        </button>)}
-      </div>}
+      {review?.moves.length ? <ReviewSummary game={game} review={review} positions={positions} go={go} ply={ply}/>
+        : <h2>{game.opening || 'Game review'}</h2>}
+      {review?.status === 'done' ? <details className="review-options">
+        <summary>Stockfish · depth {review.depth} · {review.rules === 'chesscom' ? 'Chess.com' : 'Lichess'}-style labels</summary>
+        {children}
+      </details> : children}
       {review && <div className="game-highlights">
         {(['brilliant', 'great', 'inaccuracy', 'mistake', 'miss', 'blunder'] as const).map(label => {
           const matches = review.moves.filter(m => m.label === label)

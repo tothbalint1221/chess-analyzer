@@ -1,0 +1,49 @@
+.replay-board .player time {
+  margin-left: auto; padding: 4px 9px; border-radius: 7px; background: var(--button);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.replay-board .player span + time { margin-left: 4px }
+.review-result {
+  display: grid; align-items: center; grid-template-columns: minmax(0,1fr) auto; gap: 2px 12px;
+}
+.review-result small { color: var(--muted); font-weight: 500; grid-column: 1 / -1 }
+.review-result span { font-weight: 650; border-radius: 8px; padding: 4px 10px; background: var(--button) }
+.review-graph {
+  position: relative; height: 104px; border-radius: 12px; color: var(--link);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 5%, var(--input)), var(--input));
+}
+.review-graph svg { position: absolute; width: 100%; height: 100%; pointer-events: none }
+.review-graph i { position: absolute; width: 2px; top: 4px; bottom: 4px; background: var(--text); opacity: .7 }
+.games-page .review-graph input {
+  position: absolute; inset: 0 4%; width: 92%; height: 100%; border: 0; padding: 0; margin: 0;
+  background: transparent; opacity: 0; cursor: ew-resize; touch-action: pan-y;
+}
+.review-graph:focus-within { outline: 1px solid var(--link) }
+.review-graph button {
+  position: absolute; transform: translate(-50%, -50%); padding: 0;
+  border: none; background: transparent; box-shadow: 0 2px 6px #0004;
+}
+.review-graph button .move-badge { min-width: 22px; height: 21px; font-size: 12px }
+.review-graph button:hover { transform: translate(-50%, -50%) scale(1.13) }
+.review-options summary { cursor: pointer; color: var(--muted); font-size: 13px }
+.review-options[open] summary { margin-bottom: 12px }
+.review-jump {
+  display: grid; grid-template-columns: auto 1fr auto; gap: 14px; padding: 14px 16px;
+  text-align: left; border: 1px solid color-mix(in srgb, var(--accent) 66%, var(--border));
+  background: linear-gradient(105deg, color-mix(in srgb, var(--accent) 14%, var(--panel)), var(--panel));
+  border-radius: 14px;
+}
+.review-jump svg:first-child { color: var(--link) }
+.review-jump small { display: block; margin-top: 3px; color: var(--muted); font-weight: 400 }
+.review-medals { display: grid; grid-template-columns: repeat(auto-fit,minmax(125px,1fr)); gap: 7px }
+.review-medals button { gap: 6px; font-size: 13px; padding: 10px 6px; flex-wrap: wrap }
+.review-medals button span {
+  display: grid; place-items: center; border-radius: 50%; width: 32px; height: 32px; color: #392402;
+  background: linear-gradient(140deg, #fff4ad, #edb444); box-shadow: inset 0 0 0 2px #ffffff57;
+}
+.review-medals small { color: var(--muted) }
+.review-jump:hover, .review-medals button:hover { border-color: var(--link) }
+@media (min-width: 761px) {
+  .game-replay .replay-board { position: sticky; top: var(--bar) }
+  .game-replay .replay-panel.card { padding: clamp(14px, 1.4vw, 22px); border-radius: 18px }
+}

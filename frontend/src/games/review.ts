@@ -40,6 +40,15 @@ export interface Position {
   number: number
 }
 
+export function clockText(seconds: number) {
+  const whole = Math.floor(seconds)
+  const pair = (n: number) => String(n).padStart(2, '0')
+  const hours = Math.floor(whole / 3600)
+  const time = pair(Math.floor(whole / 60) % 60) + ':' + pair(whole % 60)
+  if (hours) return hours + ':' + time
+  return seconds < 10 && seconds !== whole ? time + '.' + Math.round((seconds - whole) * 10) : time
+}
+
 export function advance(fen: string, uci: string): Position {
   const chess = new Chess(fen)
   const turn = chess.turn()

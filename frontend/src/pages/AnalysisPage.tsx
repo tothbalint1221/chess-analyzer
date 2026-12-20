@@ -7,7 +7,8 @@ import { PositionEditor } from '../analysis/PositionEditor'
 import { useAnalysisWorkspace } from '../analysis/useAnalysisWorkspace'
 import { moveNumber } from '../analysis/importAnalysis'
 import type { Panel } from '../components/useAppHistory'
-import { ArrowLeft, Compass, Grid2X2 } from 'lucide-react'
+import { ArrowLeft, Bookmark, Compass, Grid2X2 } from 'lucide-react'
+import { SavedAnalyses } from '../analysis/SavedAnalyses'
 import './analysisMenu.css'
 import type { AnalysisApiClient, ApiClient, EngineLine, Repertoire, RepertoireApiClient } from '../api'
 import {
@@ -78,12 +79,15 @@ export function AnalysisPage({ api, settings, onTrain, onGames, active, initialM
   const flip = () => setOrientation(side => side === 'white' ? 'black' : 'white')
 
   const [baseline, setBaseline] = useState(start.tree)
-  const dirty = useMemo(() => {
-    if (workspace.branches.length || tree.nodes[ROOT].fen !== baseline.nodes[ROOT].fen) return true
-    if (tree === baseline) return false
-    const keys = Object.keys(tree.nodes)
-    return keys.length !== Object.keys(baseline.nodes).length || keys.some(id => !baseline.nodes[id])
-  }, [tree, baseline, workspace.branches.length])
+  const original = workspace.saved?.positions
+  const dirty = workspace.positions.length !== (original?.length ?? 1) ||
+    workspace.positions.some(({ tree }, i) => {
+      const base = original?.[i].tree ?? baseline
+      if (tree === base) return false
+      const keys = Object.keys(tree.nodes)
+      return tree.nodes[ROOT].fen !== base.nodes[ROOT].fen ||
+        keys.length !== Object.keys(base.nodes).length || keys.some(id => !base.nodes[id])
+    })
   useEffect(() => onDirty(dirty), [dirty, onDirty])
 
   const node = tree.nodes[current]
@@ -142,7 +146,7 @@ export function AnalysisPage({ api, settings, onTrain, onGames, active, initialM
   }
 
   useEffect(() => {
-    if (!active || panel === 'setup' || busy) return
+    if (!active || panel === 'setup' || panel === 'saved' || busy) return
     function keydown(event: KeyboardEvent) {
       if (event.target instanceof Element && event.target.closest("dialog")) return
       if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return
@@ -170,8 +174,9 @@ export function AnalysisPage({ api, settings, onTrain, onGames, active, initialM
 
   return <>
   <div className="heading analysis-heading">
-    <h1>{editing?.name ?? 'Analysis'}</h1>
+    <h1>{editing?.name ?? workspace.saved?.name ?? 'Analysis'}</h1>
     {panel === 'play' && <div className="repertoire-actions">
+      <button title="Save analysis" aria-label="Save analysis" onClick={() => open('saved')}><Bookmark size={17}/></button>
       <button title="Opening Explorer" aria-label="Opening Explorer" onClick={() => open('explorer')}><Compass size={17}/></button>
       <button title="Remove move and continuation" aria-label="Remove move and continuation"
         disabled={current === ROOT} onClick={removeBranch}><Scissors size={17}/></button>
@@ -193,7 +198,7 @@ export function AnalysisPage({ api, settings, onTrain, onGames, active, initialM
         </div>}
       <div className="analysis__ground">
         <Board settings={settings} fen={node.fen} orientation={orientation} lastMove={node.uci || undefined}
-          hint={panel === 'play' && engine.enabled && engine.bestMoveArrow ? best?.moves[0] : undefined} onMove={busy ? undefined : onMove}/>
+          hint={panel === 'play' && engine.enabled && engine.bestMoveArrow ? best?.moves[0] : undefined} onMove={busy || panel === 'saved' ? undefined : onMove}/>
       </div>
     </div>
 
@@ -201,8 +206,17 @@ export function AnalysisPage({ api, settings, onTrain, onGames, active, initialM
       {workspace.error && <div role="alert">{workspace.error}</div>}
       {workspace.notice && <div role="status">{workspace.notice}</div>}
       {panel === 'menu' ? <AnalysisMenu setup={() => open('setup')} start={() => restart('play')}
-        resume={dirty || editing ? () => open('play') : undefined}
+        saved={() => open('saved')} resume={dirty || editing || workspace.saved ? () => open('play') : undefined}
         games={onGames} explore={() => open('explorer')} load={workspace.load} busy={busy}/>
+        : panel === 'saved' ? <SavedAnalyses positions={workspace.positions} index={workspace.index}
+          active={workspace.saved} back={workspace.back} forget={() => workspace.setSaved(undefined)}
+          save={item => { workspace.setSaved(item); open('play') }}
+          resume={item => {
+            if (dirty && !window.confirm('Discard your unsaved analysis?')) return
+            onReset()
+            setBaseline(createTree())
+            workspace.resume(item)
+          }}/>
         : panel === 'explorer' ? <Explorer key={node.fen} api={api} fen={node.fen} play={onMove}
           close={() => open(current === ROOT && !tree.nodes[ROOT].children.length && standard && !workspace.branches.length ? 'menu' : 'play')}/>
         : <>

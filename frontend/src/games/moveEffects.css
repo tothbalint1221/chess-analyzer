@@ -1,0 +1,54 @@
+.review-motifs { position: absolute; inset: 0; width: 100%; height: 100% }
+.motif { color: #ffe479; filter: drop-shadow(0 1px 2px #12101999) }
+.motif-fork { color: #5af5d5 }
+.motif-pin { color: #b6caff }
+.motif-hanging { color: #ff907a }
+.move-effects {
+  position: absolute; inset: 0; z-index: 20; pointer-events: none;
+  --glow: color-mix(in srgb, var(--label-color) 76%, white);
+}
+.move-effects[data-label=brilliant] { --glow: #18e5d0 }
+.move-effects[data-label=blunder] { --glow: #ff3656 }
+.move-effects[data-label=inaccuracy] { --glow: #ffcf38 }
+.move-flash { position: absolute; inset: 0; border-radius: 9px; overflow: hidden }
+.move-flash::before, .move-flash i {
+  content: ''; position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%);
+  width: 12.5%; aspect-ratio: 1; background: var(--glow); opacity: 0;
+  animation: square-pulse .54s ease-out;
+}
+.move-flash i {
+  border-radius: 50%; width: 270%;
+  background: radial-gradient(closest-side, transparent 76%, var(--glow) 94%, transparent);
+  animation: board-wave .82s cubic-bezier(.16,.55,.42,1) both;
+}
+.move-effects[data-label=brilliant] .move-flash::before {
+  box-shadow: 0 0 0 120cqw #080b17b3;
+  animation: square-pulse .95s ease-out;
+}
+.move-effects[data-animate=true] .board-badge .move-badge { animation: badge-pop .35s ease-out both }
+.badge-title {
+  position: absolute; top: 50%; left: 70%; z-index: -1; padding: .55cqw 1.6cqw .55cqw 2.4cqw;
+  background: var(--label-color); border-radius: 8cqw; color: white; text-transform: uppercase;
+  font: italic 800 2cqw/1.35 system-ui; letter-spacing: .04em; opacity: 0;
+  animation: badge-caption 1.65s ease-out both;
+}
+.badge-title.left { left: auto; right: 70%; padding-inline: 1.6cqw 2.4cqw }
+@keyframes square-pulse { 0% { opacity: 0 } 22% { opacity: .63 } 100% { opacity: 0 } }
+@keyframes board-wave {
+  from { transform: translate(-50%, -50%) scale(.04); opacity: .8 }
+  to { transform: translate(-50%, -50%) scale(1); opacity: 0 }
+}
+@keyframes badge-pop {
+  from { transform: scale(.2); opacity: 0 }
+  65% { transform: scale(1.22) }
+  to { transform: scale(1); opacity: 1 }
+}
+@keyframes badge-caption {
+  0%, 9% { opacity: 0; transform: translateY(-50%) scale(.7) }
+  21%, 82% { opacity: 1; transform: translateY(-50%) scale(1) }
+  100% { opacity: 0; transform: translateY(-50%) }
+}
+@media (prefers-reduced-motion: reduce) {
+  .move-effects .move-flash, .move-effects .badge-title { display: none }
+  .move-effects[data-animate=true] .board-badge .move-badge { animation: none }
+}

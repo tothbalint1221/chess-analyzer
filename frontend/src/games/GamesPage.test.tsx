@@ -8,7 +8,10 @@ import { HttpApiClient } from '../api'
 import type { SavedGame } from '../api/GamesApiClient'
 import { DEFAULT_SETTINGS } from '../settings'
 import { GamesPage } from '../pages/GamesPage'
-import { replay } from './review'
+import { advance, replay } from './review'
+import { useReviewLine } from './useReviewLine'
+import { reviewTree } from '../analysis/reviewTree'
+import { currentLine, ROOT } from '../analysis'
 
 test('move order compares both sequences and only highlights a sound move', () => {
   for (const example of [
@@ -29,6 +32,41 @@ test('move order compares both sequences and only highlights a sound move', () =
   }
 })
 
+test('a manual Bxh6 replaces the previous search and keeps the original return point', async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const api = new HttpApiClient()
+  const capture = advance('r2q1rk1/1b2bpp1/p6p/2p1N3/3Pp3/P5Q1/1P3PPP/R1B1R1K1 b - - 1 17', 'c5d4')
+  const bishop = advance(capture.fen, 'c1h6')
+  let finishOld!: () => void
+  const evaluate = vi.spyOn(api, 'evaluate')
+    .mockImplementationOnce(() => new Promise(resolve => {
+      finishOld = () => resolve({ fen: capture.fen, lines: [], depth: 10 })
+    }))
+    .mockResolvedValueOnce({ fen: bishop.fen, depth: 10, lines: [{ score_cp: -196, mate: null, moves: ['e7f6'] }] })
+  let line!: ReturnType<typeof useReviewLine>
+  function Probe() {
+    line = useReviewLine(api, true, true, 10)
+    return null
+  }
+  const root = createRoot(document.createElement('div'))
+  try {
+    await act(async () => root.render(<Probe/>))
+    await act(async () => line.play(capture, 34))
+    await act(async () => { await vi.advanceTimersByTimeAsync(150) })
+    await act(async () => line.play(bishop, 33))
+    await act(async () => { await vi.advanceTimersByTimeAsync(150) })
+    await act(async () => finishOld())
+    expect(evaluate).toHaveBeenLastCalledWith({ fen: bishop.fen, depth: 10, lines: 1 })
+    expect(line.branch?.moves.map(m => m.san)).toEqual(['cxd4', 'Bxh6', 'Bf6'])
+    expect(line.branch?.returnPly).toBe(34)
+  } finally {
+    await act(async () => root.unmount())
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  }
+})
+
 test('replay keeps the side and move number from PGN starting positions', () => {
   const [, move] = replay({ start_fen: '8/8/8/8/8/8/2p2K2/7k b - - 0 42', moves: ['c2c1n'] })
   expect(move).toMatchObject({ san: 'c1=N', number: 42, turn: 'b' })
@@ -45,6 +83,10 @@ test('import defaults to Rapid, review a mistake and explore the best move witho
     source: 'chesscom', pgn: '1. e4 e5 *', white_elo: null, black_elo: null, user_color: 'white', played_at: null,
     clocks: [599, 9.5], opening: null, plies: 2, review: null, result: '*', time_class: 'rapid' }
   const api = new HttpApiClient()
+  const evaluate = vi.spyOn(api, 'evaluate').mockImplementation(async ({ fen, depth }) => ({
+    fen, depth, lines: [{ score_cp: 30, mate: null,
+      moves: ['d7d5','c2c4','e7e6','b1c3','g8f6','c1g5','f8e7','e2e3','e8g8','g1f3','b7b6'] }],
+  }))
   const list = vi.spyOn(api, 'listGames').mockResolvedValue({ games: [], total: 0 })
   const request = vi.spyOn(api, 'importGames').mockResolvedValue({ imported: 1, skipped: 0, games: [game] })
   vi.spyOn(api, 'getGame').mockImplementation(async () => ({ ...game, review: reviewed ? review : null }))
@@ -81,19 +123,32 @@ test('import defaults to Rapid, review a mistake and explore the best move witho
     expect(container.querySelector('.move-flash')).toBeNull()
     expect(container.querySelector('.board-badge')?.textContent).toBe('?')
     expect(container.querySelector('.game-feedback')?.textContent).toContain('mistake')
+    vi.useFakeTimers()
     await click('Try d4')
+    await act(async () => { await vi.advanceTimersByTimeAsync(150) })
+    expect(container.querySelectorAll('[aria-label="Stockfish continuation"] button')).toHaveLength(10)
     expect(container.querySelector('.review-motifs, .player time')).toBeNull()
     expect(container.querySelector('.board-badge')).toBeNull()
+    await click('2. c4')
+    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' })) })
+    expect(container.querySelector('.try-line [aria-current=true]')?.textContent).toContain('d5')
     await click('Analyze position')
-    expect(open).toHaveBeenLastCalledWith(['d2d4'])
+    const branch = reviewTree(open.mock.lastCall![0])
+    expect(branch.tree.nodes[branch.id].san).toBe('d5')
+    expect(currentLine(branch.tree, branch.id).map(n => n.san)).toEqual(['d4', 'd5', 'c4'])
+    const original = branch.tree.nodes[ROOT].children[0]
+    expect(currentLine(branch.tree, original).map(n => n.san)).toEqual(['e4', 'e5'])
+    expect(evaluate).toHaveBeenCalledTimes(1)
     await click('Return to game')
+    expect(container.querySelector('.game-feedback')?.textContent).toContain('mistake')
     await click('mistake · 1')
     expect(container.querySelector('.game-feedback')?.textContent).toContain('mistake')
     await click('Last move')
     expect(container.querySelector('[aria-label="black remaining time"]')?.textContent).toBe('00:09.5')
     await click('Analyze position')
-    expect(open).toHaveBeenLastCalledWith(game.moves)
+    expect(open).toHaveBeenLastCalledWith({ startFen: game.start_fen, moves: game.moves, ply: 2, variation: [], cursor: 0 })
   } finally {
+    vi.useRealTimers()
     await act(async () => root.unmount())
     vi.unstubAllGlobals()
   }

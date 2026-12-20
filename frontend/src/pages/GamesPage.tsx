@@ -5,6 +5,8 @@ import type { Settings } from '../settings'
 import { GameImportForm } from '../games/GameImportForm'
 import { ReviewControls } from '../games/ReviewControls'
 import { GamePlayer } from '../games/GamePlayer'
+import type { ReviewPosition } from '../analysis/reviewTree'
+import type { AnalysisApiClient } from '../api'
 import { gameError, running, statusText } from '../games/review'
 import './games.css'
 
@@ -23,11 +25,12 @@ function GameRow({ game, open }: { game: GameSummary; open: () => void }) {
   </button>
 }
 
-export function GamesPage({ api, settings, onAnalyze, navigation }: {
+export function GamesPage({ api, settings, onAnalyze, navigation, active = true }: {
   navigation?: { selected?: string; select: (id?: string) => void }
-  api: GamesApiClient
+  api: GamesApiClient & AnalysisApiClient
+  active?: boolean
   settings: Settings
-  onAnalyze: (moves: string[]) => void
+  onAnalyze: (position: ReviewPosition) => void
 }) {
   const [offset, setOffset] = useState(0)
   const [version, reload] = useState(0)
@@ -81,7 +84,7 @@ export function GamesPage({ api, settings, onAnalyze, navigation }: {
     finally { setBusy(false) }
   }
 
-  if (selected) return <GamePlayer key={selected} id={selected} api={api} settings={settings}
+  if (selected) return <GamePlayer key={selected} id={selected} api={api} settings={settings} active={active}
     options={options} change={change} back={() => { select(undefined); refresh(offset) }} onAnalyze={onAnalyze}/>
 
   return <section className="games-page">

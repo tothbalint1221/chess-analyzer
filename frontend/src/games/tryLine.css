@@ -1,0 +1,6 @@
+.try-line { width: 100%; min-width: 0 }
+.try-line > div { display: flex; align-items: center; flex-wrap: wrap; gap: 4px }
+.try-line > div:first-child { justify-content: space-between }
+.try-line small { display: block; color: var(--muted); margin: 10px 0 4px }
+.try-moves button { padding: 5px 8px; border: 1px solid transparent; font-size: 14px }
+.try-moves button[aria-current=true] { border-color: var(--accent); color: var(--link); background: color-mix(in srgb,var(--accent) 12%,transparent) }

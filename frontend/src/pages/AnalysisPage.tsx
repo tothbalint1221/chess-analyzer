@@ -1,10 +1,11 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDownUp, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, GraduationCap, RotateCcw, Scissors, Undo2 } from 'lucide-react'
 import { Chess, DEFAULT_POSITION } from 'chess.js'
 import type { MastersApiClient } from '../api'
 import { AnalysisMenu, Explorer } from '../analysis/AnalysisMenu'
 import { PositionEditor } from '../analysis/PositionEditor'
 import { useAnalysisWorkspace } from '../analysis/useAnalysisWorkspace'
+import { reviewTree, type ReviewPosition } from '../analysis/reviewTree'
 import { moveNumber } from '../analysis/importAnalysis'
 import type { Panel } from '../components/useAppHistory'
 import { ArrowLeft, Bookmark, Compass, Grid2X2 } from 'lucide-react'
@@ -40,6 +41,7 @@ export interface AnalysisPageProps {
   /** Moves (UCI from the start position) to open with, e.g. from the trainer. Read on mount only:
    *  give the page a new `key` to load other moves. */
   initialMoves?: string[]
+  initialReview?: ReviewPosition
 }
 
 /** Engine moves as SAN, for reading. */
@@ -61,8 +63,9 @@ function isTyping(target: EventTarget | null) {
   return target instanceof HTMLElement && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)
 }
 
-export function AnalysisPage({ api, settings, onTrain, onGames, active, initialMoves, editing, onSaved, onReset, onDirty, panel, setPanel }: AnalysisPageProps) {
-  const [start] = useState(() => editing ? importLines(editing.lines) : addMoves(createTree(), ROOT, initialMoves ?? []))
+export function AnalysisPage({ api, settings, onTrain, onGames, active, initialMoves, initialReview, editing, onSaved, onReset, onDirty, panel, setPanel }: AnalysisPageProps) {
+  const [start] = useState(() => initialReview ? reviewTree(initialReview)
+    : editing ? importLines(editing.lines) : addMoves(createTree(), ROOT, initialMoves ?? []))
   const [tree, setTree] = useState<MoveTree>(start.tree)
   const [current, setCurrent] = useState(start.id)
   /** The position before the engine line opened last; B returns here. */
@@ -169,6 +172,17 @@ export function AnalysisPage({ api, settings, onTrain, onGames, active, initialM
   })
 
   const line = currentLine(tree, current)
+  const moveList = useRef<HTMLOListElement>(null)
+  useEffect(() => {
+    const list = moveList.current
+    if (!active || !list) return
+    if (current === ROOT) { list.scrollTop = 0; return }
+    const row = list.querySelector('[aria-current=true]')?.getBoundingClientRect()
+    if (!row) return
+    const area = list.getBoundingClientRect()
+    if (row.top < area.top) list.scrollTop += row.top - area.top
+    else if (row.bottom > area.bottom) list.scrollTop += row.bottom - area.bottom
+  }, [active, panel, current])
   const gameOver = new Chess(node.fen).isGameOver()
   const share = best ? whiteShare(best) : 50
 
@@ -261,7 +275,7 @@ export function AnalysisPage({ api, settings, onTrain, onGames, active, initialM
       {!engine.enabled && <p className="engine-lines__status">Stockfish is turned off in Settings.</p>}
 
       {node.comment && <p className="analysis-comment">{node.comment}</p>}
-      <ol className="move-list" aria-label="Moves">
+      <ol ref={moveList} className="move-list" aria-label="Moves">
         {line.map(step => {
           const parent = tree.nodes[step.parent!]
           const siblings = parent.children.filter(id => id !== step.id)

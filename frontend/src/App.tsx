@@ -20,6 +20,7 @@ import { StatsPage } from './pages/StatsPage'
 import { RepertoirePage } from './pages/RepertoirePage'
 import { AnalysisPage } from './pages/AnalysisPage'
 import { GamesPage } from './pages/GamesPage'
+import type { ReviewPosition } from './analysis/reviewTree'
 import './style.css'
 import './profile.css'
 
@@ -36,7 +37,7 @@ export function App() {
   const [editing, setEditing] = useState<Repertoire>()
   const [dirty, setDirty] = useState(false)
   const [catalogVersion, setCatalogVersion] = useState(0)
-  const [analysis, setAnalysis] = useState<{ key: number; moves: string[] }>()
+  const [analysis, setAnalysis] = useState<{ key: number; moves: string[]; review?: ReviewPosition }>()
   const continuing = trainer === 'stockfish' || trainer === 'masters' ? trainer : undefined
   /** The line Train this opening asked for; a new key remounts the picker so it opens that line. */
   const [pickerTarget, setPickerTarget] = useState<{ key: number; openingId: string; lineId?: string }>()
@@ -77,11 +78,11 @@ export function App() {
     openAnalysis(uci)
   }
 
-  function openAnalysis(uci: string[], item?: Repertoire) {
+  function openAnalysis(uci: string[], item?: Repertoire, review?: ReviewPosition) {
     if (dirty && !window.confirm('Replace your unsaved analysis?')) return
     setDirty(false)
     setEditing(item)
-    setAnalysis(previous => ({ key: (previous?.key ?? 0) + 1, moves: uci }))
+    setAnalysis(previous => ({ key: (previous?.key ?? 0) + 1, moves: uci, review }))
     navigate({ page: 'analysis', panel: 'play' })
     window.scrollTo(0, 0)
   }
@@ -121,10 +122,13 @@ export function App() {
           refreshCatalog(id)
         }}/>}
       {page === 'settings' && <SettingsPage settings={settings} update={update} />}
-      {page === 'games' && <GamesPage api={api} settings={settings} onAnalyze={openAnalysis}
-        navigation={{ selected: view.game, select: game => navigate({ game }) }}/>}
+      {(page === 'games' || view.game) && <div hidden={page !== 'games'}>
+        <GamesPage api={api} settings={settings} active={page === 'games'}
+          onAnalyze={review => openAnalysis([], undefined, review)}
+          navigation={{ selected: view.game, select: game => navigate({ game }) }}/>
+      </div>}
       <div hidden={page !== 'analysis'}>
-        <AnalysisPage editing={editing} onGames={() => setPage('games')} onDirty={setDirty} onReset={() => setEditing(undefined)}
+        <AnalysisPage editing={editing} initialReview={analysis?.review} onGames={() => setPage('games')} onDirty={setDirty} onReset={() => setEditing(undefined)}
           panel={view.panel} setPanel={panel => navigate({ panel })}
           onSaved={item => { setEditing(item); refreshCatalog(item.id) }}
           key={analysis?.key} initialMoves={analysis?.moves} api={api} settings={settings} onTrain={trainFromAnalysis} active={page === 'analysis'}/>

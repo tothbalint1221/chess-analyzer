@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { DEFAULT_POSITION } from 'chess.js'
+import type { AnalysisApiClient } from '../api'
+import type { ReviewPosition } from '../analysis/reviewTree'
+import { useReviewLine } from './useReviewLine'
+import { TryLine } from './TryLine'
 import { ArrowLeft, ArrowDownUp, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Microscope } from 'lucide-react'
 import type { GamesApiClient, ReviewOptions, SavedGame, GameReview } from '../api/GamesApiClient'
 import type { Settings } from '../settings'
@@ -14,13 +17,14 @@ import { Lightbulb } from 'lucide-react'
 import { hasIdeaBadge, MoveOrder } from './MoveOrder'
 
 interface Props {
-  api: GamesApiClient
+  api: GamesApiClient & AnalysisApiClient
+  active: boolean
   id: string
   settings: Settings
   options: ReviewOptions
   change: (options: ReviewOptions) => void
   back: () => void
-  onAnalyze: (moves: string[]) => void
+  onAnalyze: (position: ReviewPosition) => void
 }
 
 export function GamePlayer(props: Props) {
@@ -32,7 +36,7 @@ export function GamePlayer(props: Props) {
     </div>
     {error && <div role="alert">{error}<button onClick={reload}>Reload</button></div>}
     {!game && !error && <p>Loading game…</p>}
-    {game && <Replay game={game} review={review} settings={props.settings} onAnalyze={props.onAnalyze}>
+    {game && <Replay api={props.api} active={props.active} game={game} review={review} settings={props.settings} onAnalyze={props.onAnalyze}>
       <ReviewControls options={props.options} change={props.change}
         busy={starting || running(status)} onStart={() => start(props.options)}
         label={starting ? 'Starting…' : running(status) ? statusText(status) : status?.status === 'done' ? 'Review again' : 'Review game'}/>
@@ -42,28 +46,27 @@ export function GamePlayer(props: Props) {
   </section>
 }
 
-function Replay({ game, review, settings, onAnalyze, children }: Pick<Props, 'settings' | 'onAnalyze'> & {
+function Replay({ api, active, game, review, settings, onAnalyze, children }: Pick<Props, 'settings' | 'onAnalyze' | 'api' | 'active'> & {
   game: SavedGame; review?: GameReview; children: React.ReactNode
 }) {
   const positions = useMemo(() => {
     try { return replay(game) } catch { return [] }
   }, [game])
   const [ply, setPly] = useState(0)
-  const [variation, setVariation] = useState<Position[]>([])
-  const returnPly = useRef(0)
+  const line = useReviewLine(api, active, settings.engine.enabled, settings.engine.depth)
+  const { branch, seek } = line
   const [orientation, flip] = useState(game.user_color ?? 'white')
   const current = useRef<HTMLButtonElement>(null)
   const end = positions.length - 1
-  const position = variation.at(-1) ?? positions[ply]
+  const position = branch?.moves[branch.cursor - 1] ?? positions[ply]
   const detail = review?.moves[ply - 1]
   function go(index: number) {
-    setVariation([])
+    line.clear()
     setPly(Math.max(0, Math.min(end, index)))
   }
-  function previous() {
-    if (variation.length) setVariation(variation.slice(0, -1))
-    else go(ply - 1)
-  }
+  const step = branch?.cursor ?? ply
+  const limit = branch ? (settings.engine.enabled ? branch.moves.length : branch.visited) : end
+  const jump = branch ? seek : go
 
   useEffect(() => {
     const button = current.current
@@ -75,15 +78,16 @@ function Replay({ game, review, settings, onAnalyze, children }: Pick<Props, 'se
     else if (row.bottom > area.bottom) list.scrollTop += row.bottom - area.bottom
   }, [ply, review?.status])
   useEffect(() => {
+    if (!active) return
     function key(e: KeyboardEvent) {
       if (e.altKey || e.ctrlKey || e.metaKey || end < 0) return
       if (e.target instanceof HTMLElement && e.target.matches('input,select,textarea,[contenteditable]')) return
       switch (e.key) {
-        case 'ArrowLeft': previous(); break
-        case 'ArrowRight': go(ply + 1); break
-        case 'ArrowUp': case 'Home': go(0); break
-        case 'ArrowDown': case 'End': go(end); break
-        case 'Escape': if (variation.length) go(returnPly.current); break
+        case 'ArrowLeft': jump(step - 1); break
+        case 'ArrowRight': jump(step + 1); break
+        case 'ArrowUp': case 'Home': jump(0); break
+        case 'ArrowDown': case 'End': jump(limit); break
+        case 'Escape': if (branch) go(branch.returnPly); break
         default: return
       }
       e.preventDefault()
@@ -95,18 +99,15 @@ function Replay({ game, review, settings, onAnalyze, children }: Pick<Props, 'se
   if (!position) return <p role="alert">The game contains an invalid move or starting position.</p>
   function play(uci: string) {
     const next = advance(position.fen, uci)
-    if (!variation.length && positions[ply + 1]?.uci === next.uci) go(ply + 1)
-    else {
-      if (!variation.length) returnPly.current = ply
-      setVariation([...variation, next])
-    }
+    if (!branch && positions[ply + 1]?.uci === next.uci) go(ply + 1)
+    else line.play(next, ply)
   }
 
   const other = orientation === 'white' ? 'black' : 'white'
   function player(side: 'white' | 'black') {
     const accuracy = review?.accuracy?.[side]
     const lastPly = positions[ply].turn === side[0] ? ply : ply - 1
-    const seconds = !variation.length && lastPly > 0 ? game.clocks?.[lastPly - 1] : null
+    const seconds = !branch && lastPly > 0 ? game.clocks?.[lastPly - 1] : null
     return <div className="player"><i className={'piece-dot ' + side}/>{game[side]}
       <small>{side === 'white' ? game.white_elo : game.black_elo}</small>
       {accuracy != null && <span title="Accuracy">{accuracy.toFixed(1)}%</span>}
@@ -121,18 +122,21 @@ function Replay({ game, review, settings, onAnalyze, children }: Pick<Props, 'se
     <div className="replay-board">
       {player(other)}
       <div className="review-board-position">
-        <Board fen={position.fen} orientation={orientation} settings={settings} lastMove={position.uci || undefined} onMove={play}/>
-        {!variation.length && detail && <MoveEffects key={ply} move={detail} orientation={orientation} settings={settings}/>}
+        <Board fen={position.fen} orientation={orientation} settings={settings} lastMove={position.uci || undefined}
+          hint={settings.engine.enabled ? branch?.moves[step]?.uci : undefined} onMove={play}/>
+        {!branch && detail && <MoveEffects key={ply} move={detail} orientation={orientation} settings={settings}/>}
       </div>
       {player(orientation)}
       <div className="game-nav">
-        <button aria-label="First position" disabled={!ply && !variation.length} onClick={() => go(0)}><ChevronFirst/></button>
-        <button aria-label="Previous move" disabled={!ply && !variation.length} onClick={previous}><ChevronLeft/></button>
-        <button aria-label="Next move" disabled={ply === end} onClick={() => go(ply + 1)}><ChevronRight/></button>
-        <button aria-label="Last move" disabled={ply === end && !variation.length} onClick={() => go(end)}><ChevronLast/></button>
+        <button aria-label="First position" disabled={!step} onClick={() => jump(0)}><ChevronFirst/></button>
+        <button aria-label="Previous move" disabled={!step} onClick={() => jump(step - 1)}><ChevronLeft/></button>
+        <button aria-label="Next move" disabled={step === limit} onClick={() => jump(step + 1)}><ChevronRight/></button>
+        <button aria-label="Last move" disabled={step === limit} onClick={() => jump(limit)}><ChevronLast/></button>
         <button aria-label="Flip board" onClick={() => flip(other)}><ArrowDownUp/></button>
-        {positions[0].fen === DEFAULT_POSITION && <button title="Open position in Analysis" aria-label="Analyze position"
-          onClick={() => onAnalyze([...game.moves.slice(0, ply), ...variation.map(p => p.uci)])}><Microscope/></button>}
+        <button title="Open position in Analysis" aria-label="Analyze position"
+          onClick={() => onAnalyze({ startFen: positions[0].fen, moves: game.moves, ply,
+            variation: branch?.moves.slice(0, branch.visited).map(p => p.uci) ?? [],
+            cursor: branch?.cursor ?? 0 })}><Microscope/></button>
       </div>
     </div>
     <div className="card replay-panel">
@@ -152,12 +156,11 @@ function Replay({ game, review, settings, onAnalyze, children }: Pick<Props, 'se
         })}
       </div>}
       <div className="game-feedback" aria-live="polite">
-        {variation.length ? <><b>Variation · {variation.map(p => p.san).join(' ')}</b>
-          <button onClick={() => go(returnPly.current)}>Return to game</button></>
+        {branch ? <TryLine branch={branch} seek={seek} close={() => go(branch.returnPly)} enabled={settings.engine.enabled}/>
           : detail ? <>
             <strong>{detail.san} <MoveBadge label={detail.label}/> · {detail.label}</strong>
             <span>{score(detail.before)} → {score(detail.after)}</span>
-            {best && <button onClick={() => { returnPly.current = ply; setPly(ply - 1); setVariation([best]) }}>Try {best.san}</button>}
+            {best && <button onClick={() => { setPly(ply - 1); line.play(best, ply) }}>Try {best.san}</button>}
             {detail.idea && <MoveOrder move={detail} positions={positions}/>}
           </> : <span>{ply ? position.san : 'Starting position'} · Select a move or use ← →</span>}
       </div>

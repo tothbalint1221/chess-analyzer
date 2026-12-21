@@ -8,7 +8,9 @@ from fastapi.testclient import TestClient
 from chess_analyzer.api.app import app
 from chess_analyzer.games import ChessComSource, LichessSource, UnknownPlayerError, read_games
 from chess_analyzer.games.pgn import build_game
-from chess_analyzer.storage import JsonFileProfileStore
+from chess_analyzer.domain import GameReview, Repertoire, TrainingResult
+from chess_analyzer.storage import InMemoryProfileStore, JsonFileProfileStore
+from chess_analyzer.storage.copy_profile import copy_profile
 
 FRENCH = """[Event "Club"]
 [Date "2026.11.02"]
@@ -97,3 +99,21 @@ def test_json_store_keeps_games_in_their_own_file(tmp_path):
                        "pgn", "x", NOW)
     assert again.add_games([timed]) == []
     assert JsonFileProfileStore(tmp_path / "profile.json").game("pgn-x").clocks[:3] == (180.0, 179.5, None)
+
+
+def test_copying_the_profile_adds_only_what_the_target_lacks(tmp_path):
+    source = JsonFileProfileStore(tmp_path / "profile.json")
+    game = build_game(read_games(SCHOLAR)[0], "pgn", "scholar", NOW)
+    source.add_games([game])
+    source.save_review(GameReview(game.id, "done", 12, "chesscom", (), (90.0, 80.0), NOW))
+    source.add_favorite("opening:french-defense")
+    source.save_repertoire(Repertoire("r1", "Mine", (("e2e4",),), NOW, NOW))
+    source.add_result(TrainingResult("french-defense", "l1", "white", 0, 6, True, 1, 0, NOW))
+    target = InMemoryProfileStore()
+    target.save_review(GameReview(game.id, "queued", 20, "lichess", (), None, NOW))  # already there: kept
+
+    assert copy_profile(source, target, dry_run=True)["games"] == 1 and target.game(game.id) is None
+    first = copy_profile(source, target)
+    assert first == {"settings": 0, "favorites": 1, "results": 1, "repertoires": 1, "games": 1, "reviews": 0}
+    assert target.review(game.id).depth == 20 and target.repertoires()[0].name == "Mine"
+    assert set(copy_profile(source, target).values()) == {0}  # a second run adds nothing

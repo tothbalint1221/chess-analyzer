@@ -12,27 +12,25 @@ from chess_analyzer.storage.profile_store import LOCAL_PROFILE, ProfileStore, mo
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
 MIGRATION_LOCK = 4_172_009_311
-"""pg_advisory_lock key: two servers starting at once run the migrations one after the other."""
+"""pg_advisory_xact_lock key: two servers starting at once run the migrations one after the other."""
 
 
 def migrate(connection: psycopg.Connection) -> None:
-    """Runs the numbered .sql files that have not run yet, each in its own transaction. A session
-    lock makes a second server wait, then it sees the versions the first one applied."""
-    connection.execute("SELECT pg_advisory_lock(%s)", (MIGRATION_LOCK,))
-    try:
+    """Runs the numbered .sql files that have not run yet, each in its own transaction. Each one first
+    takes a transaction lock, so a second server starting at the same time waits and then sees the
+    version as done. A transaction lock, unlike a session one, also works behind a pooler (PgBouncer)."""
+    with connection.transaction():
+        connection.execute("SELECT pg_advisory_xact_lock(%s)", (MIGRATION_LOCK,))
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS schema_migrations (version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())"
+        )
+    for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
         with connection.transaction():
-            connection.execute(
-                "CREATE TABLE IF NOT EXISTS schema_migrations (version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())"
-            )
-        done = {row[0] for row in connection.execute("SELECT version FROM schema_migrations")}
-        for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
-            if path.stem in done:
+            connection.execute("SELECT pg_advisory_xact_lock(%s)", (MIGRATION_LOCK,))
+            if connection.execute("SELECT 1 FROM schema_migrations WHERE version = %s", (path.stem,)).fetchone():
                 continue
-            with connection.transaction():
-                connection.execute(path.read_text(encoding="utf-8"))
-                connection.execute("INSERT INTO schema_migrations (version) VALUES (%s)", (path.stem,))
-    finally:
-        connection.execute("SELECT pg_advisory_unlock(%s)", (MIGRATION_LOCK,))
+            connection.execute(path.read_text(encoding="utf-8"))
+            connection.execute("INSERT INTO schema_migrations (version) VALUES (%s)", (path.stem,))
 
 
 class PostgresProfileStore(ProfileStore):
@@ -92,14 +90,21 @@ class PostgresProfileStore(ProfileStore):
     def remove_favorite(self, key: str) -> None:
         self._execute("DELETE FROM favorites WHERE profile_id = %s AND key = %s", (self._profile, key))
 
+    RESULT_INSERT = """INSERT INTO training_results
+        (profile_id, opening_id, line_id, color, start_ply, depth, full_line, mistakes, hints, finished_at)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"""
+
     def add_result(self, result: TrainingResult) -> None:
-        self._execute(
-            """INSERT INTO training_results
-               (profile_id, opening_id, line_id, color, start_ply, depth, full_line, mistakes, hints, finished_at)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
-            (self._profile, result.opening_id, result.line_id, result.color, result.start_ply, result.depth,
-             result.full, result.mistakes, result.hints, result.finished_at),
-        )
+        self._execute(self.RESULT_INSERT, self._result_values(result))
+
+    def add_results(self, results: list[TrainingResult]) -> None:
+        # One transaction: a copy that stops halfway leaves no results, so running it again adds them all.
+        with self._pool.connection() as connection, connection.transaction(), connection.cursor() as cursor:
+            cursor.executemany(self.RESULT_INSERT, [self._result_values(result) for result in results])
+
+    def _result_values(self, result: TrainingResult) -> tuple:
+        return (self._profile, result.opening_id, result.line_id, result.color, result.start_ply, result.depth,
+                result.full, result.mistakes, result.hints, result.finished_at)
 
     def results(self) -> list[TrainingResult]:
         rows = self._rows(

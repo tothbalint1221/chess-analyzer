@@ -50,6 +50,11 @@ class ResultStore(ABC):
     @abstractmethod
     def add_result(self, result: TrainingResult) -> None: ...
 
+    def add_results(self, results: list[TrainingResult]) -> None:
+        """Adds them all or, where the store can, none: copying a profile relies on it."""
+        for result in results:
+            self.add_result(result)
+
     @abstractmethod
     def results(self) -> list[TrainingResult]: ...
 

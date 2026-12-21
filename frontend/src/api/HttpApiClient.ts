@@ -1,6 +1,7 @@
 import type { AnalysisApiClient, ParsedAnalysis } from './AnalysisApiClient'
 import type { MastersApiClient, MastersPosition } from './MastersApiClient'
 import type { ApiClient } from './ApiClient'
+import type { PuzzleApiClient, Puzzle, PuzzleCatalog, PuzzleFilter, Attempt, Attempts, PuzzleScore } from './PuzzleApiClient'
 import type { GamesApiClient, GameImport, GameList, GameReview, ImportResult, ReviewOptions, ReviewStatus, SavedGame } from './GamesApiClient'
 import type { ProfileApiClient } from './ProfileApiClient'
 import type { RepertoireApiClient } from './RepertoireApiClient'
@@ -34,7 +35,7 @@ export class ApiError extends Error {
   }
 }
 
-export class HttpApiClient implements ApiClient, ProfileApiClient, AnalysisApiClient, RepertoireApiClient, MastersApiClient, GamesApiClient {
+export class HttpApiClient implements ApiClient, ProfileApiClient, AnalysisApiClient, RepertoireApiClient, MastersApiClient, GamesApiClient, PuzzleApiClient {
   constructor(
     private readonly baseUrl = '/api',
     private readonly fetchFn: typeof fetch = (...args) => fetch(...args),
@@ -138,6 +139,26 @@ export class HttpApiClient implements ApiClient, ProfileApiClient, AnalysisApiCl
 
   getReview(id: string): Promise<GameReview> {
     return this.request('/games/' + encodeURIComponent(id) + '/review')
+  }
+
+  puzzleThemes(): Promise<PuzzleCatalog> {
+    return this.request('/puzzles/themes')
+  }
+
+  nextPuzzle(filter: PuzzleFilter): Promise<Puzzle> {
+    return this.request('/puzzles/next', filter)
+  }
+
+  puzzle(id: string): Promise<Puzzle> {
+    return this.request('/puzzles/' + encodeURIComponent(id))
+  }
+
+  submitAttempt(id: string, attempt: Attempt): Promise<PuzzleScore> {
+    return this.request('/puzzles/' + encodeURIComponent(id) + '/attempts', attempt)
+  }
+
+  puzzleAttempts(before?: number): Promise<Attempts> {
+    return this.request('/puzzles/attempts?limit=20' + (before == null ? '' : '&before=' + before))
   }
 
   /** GET without a body, POST with one, unless `method` says otherwise. */

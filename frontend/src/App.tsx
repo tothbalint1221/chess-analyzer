@@ -20,6 +20,7 @@ import { StatsPage } from './pages/StatsPage'
 import { RepertoirePage } from './pages/RepertoirePage'
 import { AnalysisPage } from './pages/AnalysisPage'
 import { GamesPage } from './pages/GamesPage'
+import { PuzzlesPage } from './puzzles/PuzzlesPage'
 import type { ReviewPosition } from './analysis/reviewTree'
 import './style.css'
 import './profile.css'
@@ -121,6 +122,7 @@ export function App() {
           if (editing?.id === id) setEditing(undefined)
           refreshCatalog(id)
         }}/>}
+      {page === 'puzzles' && <PuzzlesPage api={api} settings={settings}/>}
       {page === 'settings' && <SettingsPage settings={settings} update={update} />}
       {(page === 'games' || view.game) && <div hidden={page !== 'games'}>
         <GamesPage api={api} settings={settings} active={page === 'games'}

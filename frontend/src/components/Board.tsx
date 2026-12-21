@@ -12,13 +12,14 @@ import { classicPieces } from './classicPieces'
 interface BoardProps {
   settings: Settings
   hint?: string
+  highlightPiece?: Key
   fen?: string
   orientation: 'white' | 'black'
   lastMove?: string
   onMove?: (uci: string, animationEnd: number) => void
 }
 
-export function Board({ settings, hint, fen = DEFAULT_POSITION, orientation, lastMove, onMove }: BoardProps) {
+export function Board({ settings, hint, highlightPiece, fen = DEFAULT_POSITION, orientation, lastMove, onMove }: BoardProps) {
   const element = useRef<HTMLDivElement>(null)
   const ground = useRef<ReturnType<typeof createGround> | null>(null)
 
@@ -49,7 +50,7 @@ export function Board({ settings, hint, fen = DEFAULT_POSITION, orientation, las
       animation: { enabled: settings.movement === 'slide', duration: 220 },
       highlight: { lastMove: settings.highlights, check: settings.highlights },
       drawable: {
-        autoShapes: hint && settings.arrows ? [{
+        autoShapes: highlightPiece ? [{ orig: highlightPiece, brush: 'hint' }] : hint && settings.arrows ? [{
           orig: hint.slice(0, 2) as Key, dest: hint.slice(2, 4) as Key, brush: 'hint',
         }] : [],
       },
@@ -72,7 +73,7 @@ export function Board({ settings, hint, fen = DEFAULT_POSITION, orientation, las
         },
       },
     })
-  }, [settings, hint, fen, orientation, lastMove, onMove])
+  }, [settings, hint, highlightPiece, fen, orientation, lastMove, onMove])
 
   return <div ref={element} style={classicPieces} className="board" data-coordinates={settings.coordinates} aria-label="Chessboard" />
 }

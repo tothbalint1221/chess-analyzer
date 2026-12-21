@@ -11,7 +11,7 @@ const accents = [
 ]
 const themes = { dark: Moon, light: Sun, system: Monitor }
 const actions = { flip: 'Flip board', restart: 'Restart line', hint: 'Show or hide next move' }
-const switches = { coordinates: 'Board coordinates', highlights: 'Move highlights', arrows: 'Hint arrows' }
+const switches = { coordinates: 'Board coordinates', highlights: 'Move highlights', arrows: 'Hint arrows', puzzleHints: 'Puzzle hints' }
 const engineSwitches = { enabled: 'Stockfish', showLines: 'Engine lines', evalBar: 'Evaluation bar', bestMoveArrow: 'Best move arrow' }
 
 interface Props {

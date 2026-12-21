@@ -1,0 +1,42 @@
+.puzzles-page .heading strong, .puzzle-picker h2, .puzzle-columns, .puzzle-themes label,
+.puzzle-filters span, .puzzle-actions, .puzzle-history { display: flex; align-items: center; gap: 9px }
+.puzzles-page .heading strong { color: var(--link); font-size: 19px }
+.puzzle-workspace { padding-left: 0; align-items: start; margin-top: 20px }
+.puzzle-picker, .puzzle-session { display: flex; flex-direction: column; min-width: 0; gap: 16px }
+.puzzle-picker { height: max(450px, var(--board-size)) }
+.puzzle-picker h2 { margin: 0 }
+.puzzle-picker h2 svg { color: var(--link) }
+.puzzle-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 12px }
+.puzzle-filters label { min-width: 0; font-size: 13px; font-weight: 600 }
+.puzzle-filters span, .puzzle-filters select { margin-top: 6px }
+.puzzle-filters input, .puzzle-filters select {
+  width: 100%; min-width: 0; padding: 9px 5px; background: var(--input); color: var(--text);
+  border: 1px solid var(--border); border-radius: 7px; font: inherit;
+}
+.puzzle-columns { justify-content: space-between; font-size: 13px; color: var(--muted) }
+.puzzle-themes { flex: 1; overflow: auto; scrollbar-width: thin; margin-top: -8px }
+.puzzle-themes label { padding: 8px; cursor: pointer; border-radius: 6px; font-size: 14px }
+.puzzle-themes label:nth-child(odd) { background: var(--input) }
+.puzzle-themes label:hover { background: var(--button) }
+.puzzle-themes label:has(:checked) { background: color-mix(in srgb, var(--accent) 15%, var(--panel)); color: var(--link) }
+.puzzle-themes small, .puzzle-prompt small { color: var(--muted) }
+.puzzle-themes b { margin-left: auto; font-size: 13px }
+.puzzle-themes input { accent-color: var(--accent); width: 16px; height: 16px }
+.puzzle-history { gap: 5px; padding: 10px 2px; overflow-x: auto; scrollbar-width: thin }
+.puzzle-history button { padding: 4px 9px; font-size: 13px; border-radius: 16px; border: 0; color: white; background: #ad343e }
+.puzzle-history button[data-solved=true] { background: #237649 }
+.puzzle-history button:hover, .puzzle-history button[aria-current=true] { outline: 2px solid var(--text) }
+.puzzle-session .back { align-self: flex-start }
+.puzzle-prompt { padding: 22px 18px; border: 1px solid var(--border); border-radius: 10px; background: var(--input) }
+.puzzle-prompt small { text-transform: uppercase; letter-spacing: 1px }
+.puzzle-prompt h2 { margin: 6px 0 }
+.puzzle-actions { flex-wrap: wrap }
+.puzzle-actions button[aria-current=true] { background: var(--accent); color: white }
+.puzzle-workspace button { justify-content: center }
+@media (max-width: 760px) {
+  .puzzle-workspace:has(.puzzle-picker) .table .board { display: none }
+  .puzzle-workspace:has(.puzzle-picker) .table { order: 2 }
+  .puzzle-picker { height: max(480px, 72dvh) }
+  .puzzle-session { gap: 8px }
+  .puzzle-prompt { padding: 10px }
+}

@@ -35,6 +35,7 @@ export interface Settings {
   coordinates: boolean
   highlights: boolean
   arrows: boolean
+  puzzleHints: boolean
   movement: Movement
   /** Play sound cues. The speaker button mutes all of them at once. */
   sound: boolean
@@ -54,6 +55,7 @@ export const DEFAULT_SETTINGS: Settings = {
   coordinates: true,
   highlights: true,
   arrows: true,
+  puzzleHints: true,
   movement: 'jump',
   sound: true,
   reviewRules: 'chesscom',

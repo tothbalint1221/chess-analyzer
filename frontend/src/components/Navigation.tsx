@@ -1,13 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { BookOpen, Library, ChartColumn, Microscope, PanelLeft, Settings, UserRound, History } from 'lucide-react'
+import { BookOpen, Library, ChartColumn, Microscope, PanelLeft, Settings, UserRound, History, Puzzle } from 'lucide-react'
 import './navigation.css'
 
-export type Page = 'analysis' | 'games' | 'trainer' | 'repertoire' | 'stats' | 'settings'
+export type Page = 'analysis' | 'games' | 'trainer' | 'repertoire' | 'stats' | 'settings' | 'puzzles'
 const destinations = [
   { id: 'analysis', label: 'Analysis', icon: Microscope },
   { id: 'games', label: 'Games', icon: History },
   { id: 'trainer', label: 'Openings', icon: BookOpen },
   { id: 'repertoire', label: 'My Repertoire', icon: Library },
+  { id: 'puzzles', label: 'Puzzles', icon: Puzzle },
   { id: 'stats', label: 'Stats', icon: ChartColumn },
 ] as const
 

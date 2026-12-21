@@ -50,6 +50,7 @@ export function normalizeSettings(value: unknown): Settings {
     coordinates: bool(saved.coordinates, d.coordinates),
     highlights: bool(saved.highlights, d.highlights),
     arrows: bool(saved.arrows, d.arrows),
+    puzzleHints: bool(saved.puzzleHints, d.puzzleHints),
     movement: oneOf(saved.movement, ['jump', 'slide'] as const, d.movement),
     sound: bool(saved.sound, d.sound),
     reviewRules: oneOf(saved.reviewRules, ['chesscom', 'lichess'] as const, d.reviewRules),

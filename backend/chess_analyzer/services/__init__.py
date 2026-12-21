@@ -8,6 +8,7 @@ from chess_analyzer.services.game_service import (
 )
 from chess_analyzer.services.opening_service import OpeningService
 from chess_analyzer.services.profile_service import Profile, ProfileService
+from chess_analyzer.services.puzzle_service import PuzzleService, ThemeScore, UnknownPuzzleError
 from chess_analyzer.services.repertoire_service import InvalidRepertoireError, RepertoireService, UnknownRepertoireError
 from chess_analyzer.services.review_service import (
     ReviewService,
@@ -27,13 +28,16 @@ __all__ = [
     "OpeningService",
     "Profile",
     "ProfileService",
+    "PuzzleService",
     "RepertoireService",
     "ReviewService",
     "ReviewState",
     "ReviewUnavailableError",
     "TrainingService",
+    "ThemeScore",
     "TrainingStart",
     "UnknownGameError",
+    "UnknownPuzzleError",
     "UnknownRepertoireError",
     "UnknownReviewError",
     "UnknownSessionError",

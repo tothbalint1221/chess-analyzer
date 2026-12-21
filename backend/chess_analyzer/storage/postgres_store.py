@@ -7,7 +7,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
-from chess_analyzer.domain import Game, GameReview, Repertoire, TrainingResult
+from chess_analyzer.domain import Game, GameReview, Puzzle, PuzzleAttempt, PuzzleRating, Repertoire, TrainingResult
 from chess_analyzer.storage.profile_store import LOCAL_PROFILE, ProfileStore, move_from_json
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
@@ -266,6 +266,106 @@ class PostgresProfileStore(ProfileStore):
             (self._profile,),
         )
         return [row[0] for row in rows]
+
+    PUZZLE_COLUMNS = "id, fen, moves, rating, themes, source, rating_deviation, popularity, plays"
+    MINE = "(p.profile_id IS NULL OR p.profile_id = %(profile)s)"
+    """A profile sees the shared puzzles and those made from its own games, never another profile's."""
+
+    def puzzle(self, puzzle_id: str) -> Puzzle | None:
+        rows = self._rows(f"SELECT {self.PUZZLE_COLUMNS} FROM puzzles WHERE id = %s", (puzzle_id,))
+        return puzzle_from_row(rows[0]) if rows else None
+
+    def add_puzzles(self, puzzles: list[Puzzle]) -> int:
+        with self._pool.connection() as connection, connection.transaction(), connection.cursor() as cursor:
+            before = cursor.execute("SELECT count(*) FROM puzzles").fetchone()[0]
+            cursor.executemany(
+                f"""INSERT INTO puzzles ({self.PUZZLE_COLUMNS}) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (id) DO NOTHING""",
+                [(puzzle.id, puzzle.fen, list(puzzle.moves), puzzle.rating, list(puzzle.themes), puzzle.source,
+                  puzzle.rating_deviation, puzzle.popularity, puzzle.plays) for puzzle in puzzles],
+            )
+            return cursor.execute("SELECT count(*) FROM puzzles").fetchone()[0] - before
+
+    def puzzle_count(self) -> int:
+        return self._rows("SELECT count(*) FROM puzzles")[0][0]
+
+    def theme_counts(self) -> dict[str, int]:
+        rows = self._rows(
+            f"SELECT theme, count(*) FROM puzzles p, unnest(p.themes) theme WHERE {self.MINE} GROUP BY theme",
+            {"profile": self._profile},
+        )
+        return dict(rows)
+
+    def find_puzzle(self, rating_min: int, rating_max: int, themes: list[str], failed: bool) -> Puzzle | None:
+        params = {"profile": self._profile, "low": rating_min, "high": rating_max, "themes": themes}
+        where = f"""{self.MINE} AND p.rating BETWEEN %(low)s AND %(high)s
+                    AND (cardinality(%(themes)s::text[]) = 0 OR p.themes && %(themes)s::text[])"""
+        columns = ", ".join(f"p.{column}" for column in self.PUZZLE_COLUMNS.split(", "))
+        if failed:
+            query = f"""WITH latest AS (
+                            SELECT DISTINCT ON (puzzle_id) puzzle_id, solved, hinted FROM puzzle_attempts
+                            WHERE profile_id = %(profile)s ORDER BY puzzle_id, id DESC)
+                        SELECT {columns} FROM puzzles p JOIN latest l ON l.puzzle_id = p.id
+                        WHERE NOT (l.solved AND NOT l.hinted) AND {where} ORDER BY random() LIMIT 1"""
+        else:
+            query = f"""SELECT {columns} FROM puzzles p
+                        WHERE {where} AND NOT EXISTS (
+                            SELECT 1 FROM puzzle_attempts a WHERE a.profile_id = %(profile)s AND a.puzzle_id = p.id)
+                        ORDER BY random() LIMIT 1"""
+        rows = self._rows(query, params)
+        return puzzle_from_row(rows[0]) if rows else None
+
+    def puzzle_rating(self) -> PuzzleRating | None:
+        rows = self._rows(
+            "SELECT rating, deviation, volatility FROM puzzle_ratings WHERE profile_id = %s", (self._profile,)
+        )
+        return PuzzleRating(*rows[0]) if rows else None
+
+    def attempted(self, puzzle_id: str) -> bool:
+        return bool(self._rows(
+            "SELECT 1 FROM puzzle_attempts WHERE profile_id = %s AND puzzle_id = %s LIMIT 1",
+            (self._profile, puzzle_id),
+        ))
+
+    def add_attempt(self, puzzle_id: str, solved: bool, hinted: bool, seconds: float,
+                    before: PuzzleRating, after: PuzzleRating) -> PuzzleAttempt:
+        with self._pool.connection() as connection, connection.transaction():
+            attempt_id, at = connection.execute(
+                """INSERT INTO puzzle_attempts (profile_id, puzzle_id, solved, hinted, seconds, rating_before, rating_after)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id, at""",
+                (self._profile, puzzle_id, solved, hinted, seconds, before.rating, after.rating),
+            ).fetchone()
+            connection.execute(
+                """INSERT INTO puzzle_ratings (profile_id, rating, deviation, volatility) VALUES (%s, %s, %s, %s)
+                   ON CONFLICT (profile_id) DO UPDATE SET rating = EXCLUDED.rating, deviation = EXCLUDED.deviation,
+                   volatility = EXCLUDED.volatility, updated_at = now()""",
+                (self._profile, after.rating, after.deviation, after.volatility),
+            )
+        return PuzzleAttempt(attempt_id, puzzle_id, solved, hinted, seconds, before.rating, after.rating, at)
+
+    def attempts(self, limit: int, before: int | None) -> list[PuzzleAttempt]:
+        rows = self._rows(
+            """SELECT id, puzzle_id, solved, hinted, seconds, rating_before, rating_after, at FROM puzzle_attempts
+               WHERE profile_id = %s AND (%s::bigint IS NULL OR id < %s) ORDER BY id DESC LIMIT %s""",
+            (self._profile, before, before, limit),
+        )
+        return [PuzzleAttempt(*row) for row in rows]
+
+    def theme_scores(self) -> dict[str, tuple[int, int]]:
+        rows = self._rows(
+            """SELECT theme, count(*), count(*) FILTER (WHERE a.solved)
+               FROM puzzle_attempts a JOIN puzzles p ON p.id = a.puzzle_id, unnest(p.themes) theme
+               WHERE a.profile_id = %s GROUP BY theme""",
+            (self._profile,),
+        )
+        return {theme: (tried, solved) for theme, tried, solved in rows}
+
+
+def puzzle_from_row(row: tuple) -> Puzzle:
+    values = list(row)
+    values[2] = tuple(values[2])  # moves
+    values[4] = tuple(values[4])  # themes
+    return Puzzle(*values)
 
 
 def game_from_row(row: tuple) -> Game:

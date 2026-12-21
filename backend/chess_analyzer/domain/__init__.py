@@ -7,8 +7,9 @@ from chess_analyzer.domain.line_stats import LineStats, summarize
 from chess_analyzer.domain.masters import MasterMove, MasterOpening, MastersPosition
 from chess_analyzer.domain.move_result import MoveResult
 from chess_analyzer.domain.opening import Opening, UnknownLineError
+from chess_analyzer.domain.puzzle import Puzzle, PuzzleAttempt, PuzzleRating
 from chess_analyzer.domain.repertoire import Repertoire
 from chess_analyzer.domain.review import GameReview, ReviewedMove, Score
 from chess_analyzer.domain.training_result import TrainingResult
 
-__all__ = ["EngineLine", "Evaluation", "Game", "GameReview", "RecognizedOpening", "Line", "LineStats", "MasterMove", "MasterOpening", "MastersPosition", "MoveResult", "Opening", "Repertoire", "ReviewedMove", "Score", "TrainingResult", "UnknownLineError", "summarize"]
+__all__ = ["EngineLine", "Evaluation", "Game", "GameReview", "RecognizedOpening", "Line", "LineStats", "MasterMove", "MasterOpening", "MastersPosition", "MoveResult", "Opening", "Puzzle", "PuzzleAttempt", "PuzzleRating", "Repertoire", "ReviewedMove", "Score", "TrainingResult", "UnknownLineError", "summarize"]

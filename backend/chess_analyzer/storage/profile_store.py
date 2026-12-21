@@ -3,7 +3,17 @@ from dataclasses import fields
 from datetime import timedelta
 from typing import Any
 
-from chess_analyzer.domain import Game, GameReview, Repertoire, ReviewedMove, Score, TrainingResult
+from chess_analyzer.domain import (
+    Game,
+    GameReview,
+    Puzzle,
+    PuzzleAttempt,
+    PuzzleRating,
+    Repertoire,
+    ReviewedMove,
+    Score,
+    TrainingResult,
+)
 
 LOCAL_PROFILE = "local"
 MOVE_FIELDS = {field.name for field in fields(ReviewedMove)}
@@ -129,7 +139,51 @@ class ReviewStore(ABC):
         worker has taken it over."""
 
 
-class ProfileStore(SettingsStore, FavoriteStore, ResultStore, RepertoireStore, GameStore, ReviewStore):
+class PuzzleStore(ABC):
+    """The puzzle catalog, shared by every profile, and the profile's attempts and puzzle rating."""
+
+    @abstractmethod
+    def puzzle(self, puzzle_id: str) -> Puzzle | None: ...
+
+    @abstractmethod
+    def add_puzzles(self, puzzles: list[Puzzle]) -> int:
+        """Adds the ones not in the catalog yet and returns how many. Never changes a saved puzzle."""
+
+    @abstractmethod
+    def puzzle_count(self) -> int: ...
+
+    @abstractmethod
+    def theme_counts(self) -> dict[str, int]:
+        """How many puzzles of the catalog carry each theme."""
+
+    @abstractmethod
+    def find_puzzle(self, rating_min: int, rating_max: int, themes: list[str], failed: bool) -> Puzzle | None:
+        """A random puzzle rated within the range that has any of the themes (all of them when the list
+        is empty). failed=False: one the profile has never tried. failed=True: one whose latest attempt
+        was not a clean solve (it went wrong, or needed a hint)."""
+
+    @abstractmethod
+    def puzzle_rating(self) -> PuzzleRating | None:
+        """None before the first rated attempt."""
+
+    @abstractmethod
+    def attempted(self, puzzle_id: str) -> bool: ...
+
+    @abstractmethod
+    def add_attempt(self, puzzle_id: str, solved: bool, hinted: bool, seconds: float,
+                    before: PuzzleRating, after: PuzzleRating) -> PuzzleAttempt:
+        """Saves the attempt and, in the same step, after as the profile's puzzle rating."""
+
+    @abstractmethod
+    def attempts(self, limit: int, before: int | None) -> list[PuzzleAttempt]:
+        """Newest first; before is an attempt id, for the next page."""
+
+    @abstractmethod
+    def theme_scores(self) -> dict[str, tuple[int, int]]:
+        """Per theme: attempts and solved attempts of the profile."""
+
+
+class ProfileStore(SettingsStore, FavoriteStore, ResultStore, RepertoireStore, GameStore, ReviewStore, PuzzleStore):
     """Everything saved for one profile. Code that needs only one part asks for the smaller store."""
 
     def close(self) -> None:

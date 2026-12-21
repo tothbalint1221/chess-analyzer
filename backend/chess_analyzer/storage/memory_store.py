@@ -1,8 +1,10 @@
+import random
+from collections import Counter
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from chess_analyzer.domain import Game, GameReview, Repertoire, TrainingResult
+from chess_analyzer.domain import Game, GameReview, Puzzle, PuzzleAttempt, PuzzleRating, Repertoire, TrainingResult
 from chess_analyzer.domain.review import QUEUED, RUNNING
 from chess_analyzer.storage.profile_store import ProfileStore
 
@@ -20,6 +22,9 @@ class InMemoryProfileStore(ProfileStore):
         self._reviews: dict[str, GameReview] = {}
         self._claims: dict[str, tuple[str, datetime]] = {}
         """game id: the worker holding its review and when it last renewed the hold. Not saved."""
+        self._puzzles: dict[str, Puzzle] = {}
+        self._attempts: list[PuzzleAttempt] = []
+        self._puzzle_rating: PuzzleRating | None = None
 
     def settings(self) -> dict[str, Any] | None:
         return self._settings
@@ -118,3 +123,59 @@ class InMemoryProfileStore(ProfileStore):
         self._claims[review.game_id] = (worker, datetime.now(timezone.utc))
         self.save_review(review)
         return True
+
+    def puzzle(self, puzzle_id: str) -> Puzzle | None:
+        return self._puzzles.get(puzzle_id)
+
+    def add_puzzles(self, puzzles: list[Puzzle]) -> int:
+        added = 0
+        for puzzle in puzzles:
+            if puzzle.id not in self._puzzles:
+                self._puzzles[puzzle.id] = puzzle
+                added += 1
+        return added
+
+    def puzzle_count(self) -> int:
+        return len(self._puzzles)
+
+    def theme_counts(self) -> dict[str, int]:
+        return dict(Counter(theme for puzzle in self._puzzles.values() for theme in puzzle.themes))
+
+    def find_puzzle(self, rating_min: int, rating_max: int, themes: list[str], failed: bool) -> Puzzle | None:
+        if failed:
+            clean = {attempt.puzzle_id: attempt.solved and not attempt.hinted for attempt in self._attempts}
+            ids = [puzzle_id for puzzle_id, solved in clean.items() if not solved]
+        else:
+            tried = {attempt.puzzle_id for attempt in self._attempts}
+            ids = [puzzle_id for puzzle_id in self._puzzles if puzzle_id not in tried]
+        wanted = set(themes)
+        found = [self._puzzles[puzzle_id] for puzzle_id in ids
+                 if rating_min <= self._puzzles[puzzle_id].rating <= rating_max
+                 and (not wanted or wanted & set(self._puzzles[puzzle_id].themes))]
+        return random.choice(found) if found else None
+
+    def puzzle_rating(self) -> PuzzleRating | None:
+        return self._puzzle_rating
+
+    def attempted(self, puzzle_id: str) -> bool:
+        return any(attempt.puzzle_id == puzzle_id for attempt in self._attempts)
+
+    def add_attempt(self, puzzle_id: str, solved: bool, hinted: bool, seconds: float,
+                    before: PuzzleRating, after: PuzzleRating) -> PuzzleAttempt:
+        attempt = PuzzleAttempt(len(self._attempts) + 1, puzzle_id, solved, hinted, seconds,
+                                before.rating, after.rating, datetime.now(timezone.utc))
+        self._attempts.append(attempt)
+        self._puzzle_rating = after
+        return attempt
+
+    def attempts(self, limit: int, before: int | None) -> list[PuzzleAttempt]:
+        newest = [attempt for attempt in reversed(self._attempts) if before is None or attempt.id < before]
+        return newest[:limit]
+
+    def theme_scores(self) -> dict[str, tuple[int, int]]:
+        scores: dict[str, tuple[int, int]] = {}
+        for attempt in self._attempts:
+            for theme in self._puzzles[attempt.puzzle_id].themes:
+                tried, solved = scores.get(theme, (0, 0))
+                scores[theme] = (tried + 1, solved + attempt.solved)
+        return scores

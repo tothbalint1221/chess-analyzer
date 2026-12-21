@@ -12,6 +12,9 @@ from chess_analyzer.domain import (
     MastersPosition,
     MoveResult,
     Opening,
+    Puzzle,
+    PuzzleAttempt,
+    PuzzleRating,
     RecognizedOpening,
     Repertoire,
 )
@@ -25,7 +28,9 @@ from chess_analyzer.services import (
     OpeningService,
     Profile,
     ProfileService,
+    PuzzleService,
     RepertoireService,
+    ThemeScore,
     TrainingService,
     TrainingStart,
 )
@@ -44,6 +49,7 @@ class GameApi:
         explorer: ExplorerService,
         games: GameService,
         reviews: ReviewService,
+        puzzles: PuzzleService,
     ) -> None:
         self._openings = openings
         self._training = training
@@ -53,6 +59,7 @@ class GameApi:
         self._explorer = explorer
         self._games = games
         self._reviews = reviews
+        self._puzzles = puzzles
 
     def openings(self) -> list[Opening]:
         return self._openings.all()
@@ -138,6 +145,24 @@ class GameApi:
 
     def delete_repertoire(self, repertoire_id: str) -> None:
         self._repertoires.delete(repertoire_id)
+
+    def puzzle_rating(self) -> PuzzleRating:
+        return self._puzzles.rating()
+
+    def puzzle_themes(self) -> list[ThemeScore]:
+        return self._puzzles.themes()
+
+    def next_puzzle(self, include: str, rating_min: int, rating_max: int, themes: list[str]) -> Puzzle:
+        return self._puzzles.next(include, rating_min, rating_max, themes)
+
+    def puzzle(self, puzzle_id: str) -> Puzzle:
+        return self._puzzles.puzzle(puzzle_id)
+
+    def add_puzzle_attempt(self, puzzle_id: str, solved: bool, seconds: float, hinted: bool) -> PuzzleAttempt:
+        return self._puzzles.attempt(puzzle_id, solved, seconds, hinted)
+
+    def puzzle_attempts(self, limit: int, before: int | None) -> list[PuzzleAttempt]:
+        return self._puzzles.attempts(limit, before)
 
     def close(self) -> None:
         """Frees the engine process and the network and database connections when the server stops."""

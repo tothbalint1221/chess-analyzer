@@ -33,11 +33,19 @@ from chess_analyzer.api.models import (
     LineSummary,
     MoveRequest,
     MoveResponse,
+    NextPuzzleRequest,
     OpeningDetail,
     OpeningRequest,
     OpeningResponse,
     OpeningSummary,
     ProfileResponse,
+    PuzzleAttemptItem,
+    PuzzleAttemptRequest,
+    PuzzleAttemptResponse,
+    PuzzleAttemptsResponse,
+    PuzzleResponse,
+    PuzzleThemeResponse,
+    PuzzleThemesResponse,
     RecognizedOpeningResponse,
     RepertoireRequest,
     RepertoireResponse,
@@ -50,7 +58,7 @@ from chess_analyzer.api.models import (
     StatsResponse,
     TreeMoveResponse,
 )
-from chess_analyzer.domain import Game, Repertoire, UnknownLineError
+from chess_analyzer.domain import Game, Puzzle, Repertoire, UnknownLineError
 from chess_analyzer.explorer import ExplorerUnavailableError
 from chess_analyzer.games import GameSourceUnavailableError, UnknownPlayerError
 from chess_analyzer.facade import create_game_api
@@ -61,6 +69,7 @@ from chess_analyzer.services import (
     ReviewState,
     ReviewUnavailableError,
     UnknownGameError,
+    UnknownPuzzleError,
     UnknownRepertoireError,
     UnknownReviewError,
     UnknownSessionError,
@@ -85,6 +94,7 @@ game = create_game_api()
 @app.exception_handler(UnknownGameError)
 @app.exception_handler(UnknownPlayerError)
 @app.exception_handler(UnknownReviewError)
+@app.exception_handler(UnknownPuzzleError)
 async def not_found(request: Request, error: KeyError) -> JSONResponse:
     return JSONResponse(status_code=404, content={"detail": error.args[0]})
 
@@ -347,6 +357,47 @@ async def update_repertoire(repertoire_id: str, body: RepertoireRequest) -> Repe
 async def delete_repertoire(repertoire_id: str) -> Response:
     game.delete_repertoire(repertoire_id)
     return Response(status_code=204)
+
+
+def puzzle_response(puzzle: Puzzle) -> PuzzleResponse:
+    return PuzzleResponse(id=puzzle.id, fen=puzzle.fen, moves=list(puzzle.moves), rating=puzzle.rating,
+                          themes=list(puzzle.themes), source=puzzle.source)
+
+
+# Plain defs: FastAPI runs them in a worker thread while the database (or Lichess) answers.
+@app.get("/api/puzzles/themes")
+def puzzle_themes() -> PuzzleThemesResponse:
+    return PuzzleThemesResponse(
+        rating=round(game.puzzle_rating().rating),
+        themes=[PuzzleThemeResponse(**asdict(theme)) for theme in game.puzzle_themes()],
+    )
+
+
+@app.post("/api/puzzles/next")
+def next_puzzle(body: NextPuzzleRequest) -> PuzzleResponse:
+    return puzzle_response(game.next_puzzle(body.include, body.rating_min, body.rating_max, body.themes))
+
+
+@app.get("/api/puzzles/attempts")
+def puzzle_attempts(limit: int = 20, before: int | None = None) -> PuzzleAttemptsResponse:
+    items = game.puzzle_attempts(limit, before)
+    return PuzzleAttemptsResponse(
+        items=[PuzzleAttemptItem(id=item.id, puzzle_id=item.puzzle_id, solved=item.solved, delta=item.delta,
+                                 rating_after=round(item.rating_after), at=item.at) for item in items],
+        next=items[-1].id if len(items) == max(1, min(limit, 100)) else None,
+    )
+
+
+@app.get("/api/puzzles/{puzzle_id}")
+def puzzle(puzzle_id: str) -> PuzzleResponse:
+    return puzzle_response(game.puzzle(puzzle_id))
+
+
+@app.post("/api/puzzles/{puzzle_id}/attempts")
+def add_puzzle_attempt(puzzle_id: str, body: PuzzleAttemptRequest) -> PuzzleAttemptResponse:
+    attempt = game.add_puzzle_attempt(puzzle_id, body.solved, body.seconds, body.hinted)
+    return PuzzleAttemptResponse(rating_before=round(attempt.rating_before),
+                                 rating_after=round(attempt.rating_after), delta=attempt.delta)
 
 
 # The Docker image puts the frontend build next to the package; plain uvicorn has none and skips this.

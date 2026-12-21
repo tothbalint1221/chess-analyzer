@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from chess_analyzer.domain import Game, GameReview, Repertoire, TrainingResult
+from chess_analyzer.domain import Game, GameReview, Puzzle, PuzzleAttempt, PuzzleRating, Repertoire, TrainingResult
 from chess_analyzer.storage.memory_store import InMemoryProfileStore
 from chess_analyzer.storage.profile_store import move_from_json
 
@@ -57,11 +57,20 @@ class JsonFileProfileStore(InMemoryProfileStore):
                     datetime.fromisoformat(item["created_at"]), datetime.fromisoformat(item["updated_at"]),
                 )
                 self._repertoires[repertoire.id] = repertoire
+            self._attempts = [PuzzleAttempt(**{**item, "at": datetime.fromisoformat(item["at"])})
+                              for item in data.get("puzzle_attempts", [])]
+            if data.get("puzzle_rating"):
+                self._puzzle_rating = PuzzleRating(**data["puzzle_rating"])
         self._games_path = self._path.with_name(f"{self._path.stem}-games.json")
         if self._games_path.exists():
             for item in json.loads(self._games_path.read_text(encoding="utf-8")).get("games", []):
                 game = game_from_json(item)
                 self._games[game.id] = game
+        self._puzzles_path = self._path.with_name(f"{self._path.stem}-puzzles.json")
+        if self._puzzles_path.exists():
+            for item in json.loads(self._puzzles_path.read_text(encoding="utf-8")).get("puzzles", []):
+                puzzle = Puzzle(**{**item, "moves": tuple(item["moves"]), "themes": tuple(item["themes"])})
+                self._puzzles[puzzle.id] = puzzle
         self._reviews_dir = self._path.with_name(f"{self._path.stem}-reviews")
         for review_file in sorted(self._reviews_dir.glob("*.json")) if self._reviews_dir.is_dir() else []:
             review = review_from_json(json.loads(review_file.read_text(encoding="utf-8")))
@@ -102,6 +111,21 @@ class JsonFileProfileStore(InMemoryProfileStore):
         super().save_review(review)
         write_json(self._reviews_dir / f"{review.game_id}.json", review_to_json(review))
 
+    def add_puzzles(self, puzzles: list[Puzzle]) -> int:
+        added = super().add_puzzles(puzzles)
+        if added:
+            write_json(self._puzzles_path, {"puzzles": [
+                {**asdict(puzzle), "moves": list(puzzle.moves), "themes": list(puzzle.themes)}
+                for puzzle in self._puzzles.values()
+            ]})
+        return added
+
+    def add_attempt(self, puzzle_id: str, solved: bool, hinted: bool, seconds: float,
+                    before: PuzzleRating, after: PuzzleRating) -> PuzzleAttempt:
+        attempt = super().add_attempt(puzzle_id, solved, hinted, seconds, before, after)
+        self._write()
+        return attempt
+
     def _write(self) -> None:
         data = {
             "settings": self._settings,
@@ -112,6 +136,8 @@ class JsonFileProfileStore(InMemoryProfileStore):
                  "created_at": item.created_at.isoformat(), "updated_at": item.updated_at.isoformat()}
                 for item in self._repertoires.values()
             ],
+            "puzzle_rating": asdict(self._puzzle_rating) if self._puzzle_rating else None,
+            "puzzle_attempts": [{**asdict(attempt), "at": attempt.at.isoformat()} for attempt in self._attempts],
         }
         write_json(self._path, data)
 

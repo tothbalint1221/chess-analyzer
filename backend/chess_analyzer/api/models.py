@@ -287,3 +287,58 @@ class LoadResponse(BaseModel):
     moves: list[TreeMoveResponse]
     """The main line."""
     has_more: bool
+
+
+class PuzzleResponse(BaseModel):
+    id: str
+    fen: str
+    """Before the opponent's move: moves[0] is that move, played for the player."""
+    moves: list[str]
+    rating: int
+    themes: list[str]
+    source: Literal["lichess", "own"]
+
+
+class PuzzleThemeResponse(BaseModel):
+    key: str
+    count: int
+    attempts: int
+    solved: int
+
+
+class PuzzleThemesResponse(BaseModel):
+    rating: int
+    themes: list[PuzzleThemeResponse]
+
+
+class NextPuzzleRequest(BaseModel):
+    include: Literal["all", "failed", "mine"] = "all"
+    rating_min: int = Field(default=0, ge=0, le=4000)
+    rating_max: int = Field(default=4000, ge=0, le=4000)
+    themes: list[str] = Field(default_factory=list, max_length=100)
+
+
+class PuzzleAttemptRequest(BaseModel):
+    solved: bool
+    seconds: float = Field(ge=0)
+    hinted: bool = False
+
+
+class PuzzleAttemptResponse(BaseModel):
+    rating_before: int
+    rating_after: int
+    delta: int
+
+
+class PuzzleAttemptItem(BaseModel):
+    id: int
+    puzzle_id: str
+    solved: bool
+    delta: int
+    rating_after: int
+    at: datetime
+
+
+class PuzzleAttemptsResponse(BaseModel):
+    items: list[PuzzleAttemptItem]
+    next: int | None

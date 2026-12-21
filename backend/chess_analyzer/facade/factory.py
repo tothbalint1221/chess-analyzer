@@ -8,6 +8,7 @@ from chess_analyzer.explorer.lichess_masters import create_masters_explorer, fin
 from chess_analyzer.facade.game_api import GameApi
 from chess_analyzer.games import ChessComSource, GameSource, LichessSource
 from chess_analyzer.openings import LichessTsvOpeningRepository
+from chess_analyzer.puzzles.lichess_puzzles import LichessPuzzles
 from chess_analyzer.openings.repertoire_repository import CompositeOpeningRepository, RepertoireOpeningRepository
 from chess_analyzer.services import (
     AnalysisService,
@@ -15,6 +16,7 @@ from chess_analyzer.services import (
     GameService,
     OpeningService,
     ProfileService,
+    PuzzleService,
     RepertoireService,
     ReviewService,
     TrainingService,
@@ -41,6 +43,7 @@ def create_game_api(
     explorer: MastersExplorer | None = None,
     sources: dict[str, GameSource] | None = None,
     review_engine: Engine | None = None,
+    lichess_puzzles: LichessPuzzles | None = None,
 ) -> GameApi:
     """Builds the GameApi with today's parts. A new part (explorer bot, accounts, ...) is a change here only."""
     catalog = LichessTsvOpeningRepository()
@@ -58,4 +61,5 @@ def create_game_api(
                     recognizer),
         # Its own engine process: a game review must not stop the analysis page's engine, or the other way round.
         ReviewService(store, store, review_engine or create_engine(), recognizer),
+        PuzzleService(store, lichess_puzzles or LichessPuzzles()),
     )

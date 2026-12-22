@@ -100,7 +100,7 @@ export function StockfishPractice({ api, mode, engineAvailable, training, active
 
   function play(uci: string, end: number) {
     const next = new Chess(board.fen())
-    const move = next.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: 'q' })
+    const move = next.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })
     setMessage('')
     setAttempt({ uci: move.lan, fen: next.fen(), ready: end + 450 })
   }

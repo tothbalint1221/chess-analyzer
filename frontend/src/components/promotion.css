@@ -1,0 +1,16 @@
+.board-shell { position: relative; width: 100% }
+.promotion-overlay {
+  position: absolute; inset: 0; z-index: 40; background: #080b104f;
+  border-radius: 9px; overflow: hidden;
+}
+.promotion-choices {
+  position: absolute; display: flex; width: 12.5%; height: 50%;
+  border-radius: 9px; overflow: hidden; box-shadow: 0 4px 20px #0007;
+}
+.promotion-choices button {
+  flex: 1; min-height: 0; padding: 0; border: 0; border-radius: 0;
+  background: #eee center / 90% no-repeat; transition: background-color .12s, background-size .12s;
+}
+.promotion-choices button:hover, .promotion-choices button:focus-visible {
+  outline: none; background-color: color-mix(in srgb, var(--accent) 45%, white); background-size: 99%;
+}

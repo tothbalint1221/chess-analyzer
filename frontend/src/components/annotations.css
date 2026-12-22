@@ -1,0 +1,11 @@
+.board-annotations {
+  position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
+  z-index: 1; border-radius: 9px;
+}
+.annotation-arrows { z-index: 4 }
+.board-annotations rect { opacity: .66 }
+.board-annotations path { opacity: .82 }
+.board-annotations .green { fill: #95c82f }
+.board-annotations .red { fill: #f04e40 }
+.board-annotations .blue { fill: #21b7e5 }
+.board-annotations .yellow { fill: #ffb000 }

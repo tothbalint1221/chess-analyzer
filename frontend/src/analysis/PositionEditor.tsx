@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowDownUp, ArrowLeft, Eraser, RotateCcw, Trash2 } from 'lucide-react'
 import { DEFAULT_POSITION } from 'chess.js'
 import { createGround } from '../components/createGround'
+import { AnnotationLayer } from '../components/AnnotationLayer'
 import { read, write } from '@lichess-org/chessground/fen'
 import type { Color, Key, Piece } from '@lichess-org/chessground/types'
 import { classicPieces } from '../components/classicPieces'
@@ -60,7 +61,7 @@ export function PositionEditor({ initial, orientation, coordinates, flip, back, 
     const board = createGround(element.current!, {
       movable: { free: true, color: 'both' },
       autoCastle: false, draggable: { deleteOnDropOff: true },
-      drawable: { enabled: false }, animation: { enabled: false },
+      animation: { enabled: false },
       premovable: { enabled: false }, highlight: { lastMove: false },
       events: { change: () => editBoard(board.getFen()) },
       coordinates,
@@ -84,14 +85,19 @@ export function PositionEditor({ initial, orientation, coordinates, flip, back, 
   }
 
   return <>
-    <div className="analysis__board setup-board" onContextMenu={event => {
-      event.preventDefault()
-      if (!busy) paint(event.clientX, event.clientY, 'erase')
-    }}>
+    <div className="analysis__board setup-board" data-brush={!!tool}
+      onMouseDownCapture={event => {
+        if (event.button === 0 && tool) event.stopPropagation()
+      }}
+      onTouchStartCapture={event => { if (tool) event.stopPropagation() }}
+      onClick={event => {
+        if (tool && !busy) {
+          paint(event.clientX, event.clientY, tool)
+        }
+      }}>
       <div className="board" ref={element} style={classicPieces} data-coordinates={coordinates}/>
-      {(tool || busy) && <div className="setup-brush" onClick={event => {
-        if (tool && !busy) paint(event.clientX, event.clientY, tool)
-      }}/>}
+      <AnnotationLayer key={fen} board={element} orientation={orientation}/>
+      {busy && <div className="setup-brush"/>}
     </div>
     <aside className="analysis__panel card">
       <fieldset disabled={busy} className="analysis-menu">
@@ -105,7 +111,7 @@ export function PositionEditor({ initial, orientation, coordinates, flip, back, 
               style={{ backgroundImage: 'var(--' + color + '-' + role + ')' }}/>
           }))}
         </div>
-        <small>{tool ? 'Click a square to apply. Select the same tool to stop.' : 'Drag pieces to move them. Right-click a square to clear it.'}</small>
+        <small>{tool ? 'Click a square to apply. Select the same tool to stop.' : 'Drag pieces off the board to remove them. Right-click to mark a square or drag to draw an arrow.'}</small>
         <div className="setup-tools">
           <select aria-label="Side to move" value={turn}
             onChange={event => replace([placement, event.target.value, rights, '-', 0, number].join(' '))}>

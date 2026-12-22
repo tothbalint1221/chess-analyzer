@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Chess, type Square } from 'chess.js'
+import type { Square } from 'chess.js'
 import { ArrowLeft, Lightbulb, Microscope, PanelRight, RotateCcw } from 'lucide-react'
 import type { ReviewPosition } from '../analysis/reviewTree'
 import type { Attempt, PuzzleScore } from '../api/PuzzleApiClient'
@@ -31,7 +31,6 @@ export function PuzzleSession({ line, settings, history, submit, back, next, bus
   const woodpecker = mode === 'woodpecker'
   const [index, setIndex] = useState(0)
   const [hint, setHint] = useState(0)
-  const [promotion, setPromotion] = useState('')
   const [result, setResult] = useState<ReturnType<PuzzleLine['play']>>()
   const [score, setScore] = useState<PuzzleScore | null>()
   const [saveError, setSaveError] = useState(false)
@@ -48,7 +47,7 @@ export function PuzzleSession({ line, settings, history, submit, back, next, bus
   const display = result && !solution && !reviewing ? result : line.positions[viewed]
   useEffect(() => {
     function navigate(event: KeyboardEvent) {
-      if (promotion || workspace.current?.closest('[hidden]') || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey ||
+      if (workspace.current?.closest('[hidden]') || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey ||
           document.querySelector('dialog[open], [role="dialog"]') ||
           (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]'))) return
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
@@ -61,7 +60,7 @@ export function PuzzleSession({ line, settings, history, submit, back, next, bus
     }
     window.addEventListener('keydown', navigate)
     return () => window.removeEventListener('keydown', navigate)
-  }, [end, promotion])
+  }, [end])
   useEffect(() => {
     if (turn && index === line.firstTurn) started.current = performance.now()
   }, [index, turn, line])
@@ -74,12 +73,6 @@ export function PuzzleSession({ line, settings, history, submit, back, next, bus
   }, [index, result, turn, reviewing])
 
   function play(uci: string) {
-    if (uci.length === 4 && new Chess(display.fen).get(uci.slice(0, 2) as Square)?.type === 'p' && /[18]$/.test(uci)) {
-      setCollapsed(false)
-      setPromotion(uci)
-      return
-    }
-    setPromotion('')
     const move = line.play(index, uci)
     if (move.correct && !move.solved) {
       setHint(0)
@@ -104,7 +97,7 @@ export function PuzzleSession({ line, settings, history, submit, back, next, bus
     {nextLabel ?? 'Next puzzle'}
   </button>
   return <div ref={workspace} className="workspace puzzle-workspace puzzle-play" data-collapsed={collapsed}>
-    <button className="puzzle-toggle" disabled={!!promotion} title={panelLabel} aria-label={panelLabel} aria-expanded={!collapsed}
+    <button className="puzzle-toggle" title={panelLabel} aria-label={panelLabel} aria-expanded={!collapsed}
       onClick={() => setCollapsed(!collapsed)}><PanelRight size={20}/></button>
     {collapsed && (result || reviewing) && <div className="puzzle-compact" role="status">
       <strong>{saveError ? 'Save failed' : status}</strong>
@@ -113,7 +106,7 @@ export function PuzzleSession({ line, settings, history, submit, back, next, bus
     <div className="table">
       <Board settings={settings} orientation={line.orientation} fen={display.fen} lastMove={display.lastMove}
         highlightPiece={!reviewing && turn && hint === 2 ? line.puzzle.moves[index].slice(0, 2) as Square : undefined}
-        onMove={!reviewing && turn && !promotion && !busy ? play : undefined}/>
+        onMove={!reviewing && turn && !busy ? play : undefined}/>
       {display.mate && <span className="puzzle-mate" aria-hidden="true">Checkmate!</span>}
       {history}
     </div>
@@ -135,9 +128,7 @@ export function PuzzleSession({ line, settings, history, submit, back, next, bus
         {!reviewing && turn && hint > 0 && <p>{line.idea}</p>}
       </div>
       {reviewing && !solution && <button onClick={() => setCursor(undefined)}>Return to latest move</button>}
-      {promotion && <div className="puzzle-actions">{['q','r','b','n'].map(piece =>
-        <button key={piece} onClick={() => play(promotion + piece)}>{piece.toUpperCase()}</button>)}</div>}
-      {!reviewing && turn && !promotion && settings.puzzleHints && <button disabled={hint === 2} onClick={() => {
+      {!reviewing && turn && settings.puzzleHints && <button disabled={hint === 2} onClick={() => {
         setHinted(true)
         setHint(hint + 1)
       }}><Lightbulb size={17}/> {hint ? 'Highlight piece' : 'Get a hint'}</button>}

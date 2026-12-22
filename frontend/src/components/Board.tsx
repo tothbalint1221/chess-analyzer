@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { createGround } from './createGround'
+import { AnnotationLayer } from './AnnotationLayer'
 import type { Key } from '@lichess-org/chessground/types'
 import { Chess, DEFAULT_POSITION } from 'chess.js'
 import '@lichess-org/chessground/assets/chessground.base.css'
@@ -8,6 +9,7 @@ import '@lichess-org/chessground/assets/chessground.cburnett.css'
 
 import type { Settings } from '../settings'
 import { classicPieces } from './classicPieces'
+import { PromotionMenu } from './PromotionMenu'
 
 interface BoardProps {
   settings: Settings
@@ -22,10 +24,14 @@ interface BoardProps {
 export function Board({ settings, hint, highlightPiece, fen = DEFAULT_POSITION, orientation, lastMove, onMove }: BoardProps) {
   const element = useRef<HTMLDivElement>(null)
   const ground = useRef<ReturnType<typeof createGround> | null>(null)
+  const [promotion, setPromotion] = useState<string>()
+
+  useLayoutEffect(() => {
+    setPromotion(undefined)
+  }, [fen, orientation, !!onMove])
 
   useLayoutEffect(() => {
     const board = createGround(element.current!, {
-      drawable: { enabled: false },
       premovable: { enabled: false },
       movable: { free: false, showDests: true },
     })
@@ -40,12 +46,16 @@ export function Board({ settings, hint, highlightPiece, fen = DEFAULT_POSITION, 
     const position = new Chess(fen)
     const turn = position.turn() === 'w' ? 'white' : 'black'
     const dests = new Map<Key, Key[]>()
+    const promotions = new Set<string>()
     if (onMove) {
-      for (const { from, to } of position.moves({ verbose: true })) {
-        dests.set(from, [...(dests.get(from) ?? []), to])
+      for (const { from, to, promotion } of position.moves({ verbose: true })) {
+        if (promotion) promotions.add(from + to)
+        const squares = dests.get(from) ?? []
+        if (!squares.includes(to)) dests.set(from, [...squares, to])
       }
     }
-    ground.current!.set({
+    const board = ground.current!
+    board.set({
       fen,
       animation: { enabled: settings.movement === 'slide', duration: 220 },
       highlight: { lastMove: settings.highlights, check: settings.highlights },
@@ -63,6 +73,10 @@ export function Board({ settings, hint, highlightPiece, fen = DEFAULT_POSITION, 
         dests,
         events: {
           after: (from, to) => {
+            if (promotions.has(from + to)) {
+              setPromotion(from + to)
+              return
+            }
             const animation = ground.current?.state.animation
             // Dragging finishes at drop. Click-to-move may still be sliding.
             const end = animation?.current
@@ -73,7 +87,15 @@ export function Board({ settings, hint, highlightPiece, fen = DEFAULT_POSITION, 
         },
       },
     })
-  }, [settings, hint, highlightPiece, fen, orientation, lastMove, onMove])
+  }, [settings, hint, highlightPiece, fen, orientation, lastMove, onMove, promotion])
 
-  return <div ref={element} style={classicPieces} className="board" data-coordinates={settings.coordinates} aria-label="Chessboard" />
+  return <div className="board-shell" style={classicPieces}>
+    <div ref={element} className="board" data-coordinates={settings.coordinates} aria-label="Chessboard" />
+    <AnnotationLayer key={fen} board={element} orientation={orientation}/>
+    {promotion && onMove && <PromotionMenu move={promotion} orientation={orientation}
+      close={piece => {
+        setPromotion(undefined)
+        if (piece) onMove(promotion + piece, performance.now())
+      }}/>}
+  </div>
 }

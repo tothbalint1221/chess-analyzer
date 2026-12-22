@@ -36,7 +36,8 @@
 .analysis__panel .back { align-self: flex-start; font-size: 14px }
 .analysis__panel [role=alert] { color: var(--warning) }
 .analysis-comment { white-space: pre-wrap; overflow: auto; max-height: 100px; padding: 9px; border-left: 3px solid var(--accent); background: var(--button) }
-.setup-brush { position: absolute; inset: 0; cursor: crosshair; z-index: 20 }
+.setup-brush { position: absolute; inset: 0; cursor: wait; z-index: 20 }
+.setup-board[data-brush=true] .board cg-board { cursor: crosshair }
 .setup-pieces { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 4px }
 .setup-pieces button { padding: 0; aspect-ratio: 1; max-height: 62px; background: #999 center / 90% auto no-repeat }
 .setup-tools button { padding: 8px }

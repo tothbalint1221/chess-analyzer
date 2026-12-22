@@ -4,7 +4,8 @@ export interface Puzzle {
   moves: string[]
   rating: number
   themes: string[]
-  source: 'lichess' | 'own'
+  source: 'lichess' | 'own' | 'polgar' | 'famous'
+  opponent_first?: boolean
 }
 
 export interface PuzzleFilter {

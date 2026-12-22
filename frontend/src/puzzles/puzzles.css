@@ -2,6 +2,12 @@
 .puzzle-filters span, .puzzle-actions, .puzzle-history { display: flex; align-items: center; gap: 9px }
 .puzzles-page .heading strong { color: var(--link); font-size: 19px }
 .puzzle-workspace { padding-left: 0; align-items: start; margin-top: 20px }
+.puzzle-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px }
+.puzzle-mate {
+  position: absolute; top: 0; left: 50%; transform: translate(-50%, -40%);
+  z-index: 5; pointer-events: none; padding: 5px 16px; border-radius: 20px;
+  background: #10644b; color: white; font-weight: 700; box-shadow: 0 2px 8px #0005;
+}
 .puzzle-picker, .puzzle-session { display: flex; flex-direction: column; min-width: 0; gap: 16px }
 .puzzle-picker { height: max(450px, var(--board-size)) }
 .puzzle-picker h2 { margin: 0 }
@@ -33,6 +39,28 @@
 .puzzle-actions { flex-wrap: wrap }
 .puzzle-actions button[aria-current=true] { background: var(--accent); color: white }
 .puzzle-workspace button { justify-content: center }
+.workspace.puzzle-play { position: relative; padding-left: 0 }
+.puzzle-compact { display: flex; align-items: center; gap: 12px; grid-row: 2 }
+.puzzle-compact button { padding: 8px 14px }
+.puzzle-session[hidden] { display: none }
+.puzzle-play[data-collapsed=true] { grid-template-columns: minmax(0, 1fr); justify-items: center }
+.puzzle-toggle { position: absolute; right: 0; top: -62px; padding: 9px; color: var(--muted) }
+.puzzle-toggle:hover { color: var(--text) }
+:is(.woodpecker,.puzzles-page):has(.puzzle-play) { padding-bottom: 0 }
+:is(.woodpecker,.puzzles-page):has(.puzzle-play) .heading { padding-right: 52px; min-height: 44px }
+@media (min-width: 761px) {
+  .puzzle-compact { position: absolute; top: -62px; grid-row: auto }
+  .workspace.puzzle-play {
+    --fit: calc(100dvh - var(--bar) - 164px);
+    --board-size: min(var(--preferred-board, var(--fit)), var(--fit), calc(var(--size) - 356px));
+    padding-bottom: 0;
+  }
+  .workspace.puzzle-play[data-collapsed=true] {
+    --board-size: min(var(--size), var(--fit));
+  }
+  .puzzle-play .table { min-width: 0 }
+  .puzzle-play .puzzle-session { max-height: calc(100dvh - var(--bar) - 104px); overflow-y: auto }
+}
 @media (max-width: 760px) {
   .puzzle-workspace:has(.puzzle-picker) .table .board { display: none }
   .puzzle-workspace:has(.puzzle-picker) .table { order: 2 }

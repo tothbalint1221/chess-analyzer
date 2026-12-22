@@ -3,6 +3,7 @@ import type { MastersApiClient, MastersPosition } from './MastersApiClient'
 import type { ApiClient } from './ApiClient'
 import type { PuzzleApiClient, Puzzle, PuzzleCatalog, PuzzleFilter, Attempt, Attempts, PuzzleScore } from './PuzzleApiClient'
 import type { GamesApiClient, GameImport, GameList, GameReview, ImportResult, ReviewOptions, ReviewStatus, SavedGame } from './GamesApiClient'
+import type { WoodpeckerApiClient, WoodpeckerResult, WoodpeckerState, WoodpeckerSet, RecordedResult, CycleStats } from './WoodpeckerApiClient'
 import type { ProfileApiClient } from './ProfileApiClient'
 import type { RepertoireApiClient } from './RepertoireApiClient'
 import type {
@@ -35,7 +36,7 @@ export class ApiError extends Error {
   }
 }
 
-export class HttpApiClient implements ApiClient, ProfileApiClient, AnalysisApiClient, RepertoireApiClient, MastersApiClient, GamesApiClient, PuzzleApiClient {
+export class HttpApiClient implements ApiClient, ProfileApiClient, AnalysisApiClient, RepertoireApiClient, MastersApiClient, GamesApiClient, PuzzleApiClient, WoodpeckerApiClient {
   constructor(
     private readonly baseUrl = '/api',
     private readonly fetchFn: typeof fetch = (...args) => fetch(...args),
@@ -139,6 +140,30 @@ export class HttpApiClient implements ApiClient, ProfileApiClient, AnalysisApiCl
 
   getReview(id: string): Promise<GameReview> {
     return this.request('/games/' + encodeURIComponent(id) + '/review')
+  }
+
+  woodpeckerSets(): Promise<WoodpeckerSet[]> {
+    return this.request('/woodpecker/sets')
+  }
+
+  currentWoodpecker(): Promise<WoodpeckerState> {
+    return this.request('/woodpecker/runs/current')
+  }
+
+  startWoodpecker(setId: string): Promise<WoodpeckerState> {
+    return this.request('/woodpecker/runs', { set_id: setId })
+  }
+
+  recordWoodpecker(result: WoodpeckerResult): Promise<RecordedResult> {
+    return this.request('/woodpecker/runs/current/results', result)
+  }
+
+  nextWoodpeckerCycle(): Promise<WoodpeckerState> {
+    return this.request('/woodpecker/runs/current/cycles', {})
+  }
+
+  woodpeckerStats(runId: number): Promise<{ cycles: CycleStats[] }> {
+    return this.request('/woodpecker/runs/' + encodeURIComponent(runId) + '/stats')
   }
 
   puzzleThemes(): Promise<PuzzleCatalog> {

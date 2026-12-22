@@ -7,6 +7,8 @@ interface View {
   page: Page
   panel: Panel
   game?: string
+  woodpecker?: boolean
+  fromPuzzle?: boolean
   trainer: 'picker' | 'line' | PracticeMode
 }
 
@@ -31,6 +33,7 @@ export function useAppHistory() {
 
   function navigate(change: Partial<View>) {
     const next = { ...current.current, ...change }
+    if (next.page !== 'analysis') delete next.fromPuzzle
     if (JSON.stringify(next) === JSON.stringify(current.current)) return
     window.history.pushState({ chessView: next }, '')
     current.current = next

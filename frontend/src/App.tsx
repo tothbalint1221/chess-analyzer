@@ -21,6 +21,7 @@ import { RepertoirePage } from './pages/RepertoirePage'
 import { AnalysisPage } from './pages/AnalysisPage'
 import { GamesPage } from './pages/GamesPage'
 import { PuzzlesPage } from './puzzles/PuzzlesPage'
+import { WoodpeckerPage } from './puzzles/WoodpeckerPage'
 import type { ReviewPosition } from './analysis/reviewTree'
 import './style.css'
 import './profile.css'
@@ -38,7 +39,7 @@ export function App() {
   const [editing, setEditing] = useState<Repertoire>()
   const [dirty, setDirty] = useState(false)
   const [catalogVersion, setCatalogVersion] = useState(0)
-  const [analysis, setAnalysis] = useState<{ key: number; moves: string[]; review?: ReviewPosition }>()
+  const [analysis, setAnalysis] = useState<{ key: number; moves: string[]; review?: ReviewPosition; puzzleSide?: Color }>()
   const continuing = trainer === 'stockfish' || trainer === 'masters' ? trainer : undefined
   /** The line Train this opening asked for; a new key remounts the picker so it opens that line. */
   const [pickerTarget, setPickerTarget] = useState<{ key: number; openingId: string; lineId?: string }>()
@@ -79,12 +80,16 @@ export function App() {
     openAnalysis(uci)
   }
 
-  function openAnalysis(uci: string[], item?: Repertoire, review?: ReviewPosition) {
+  function analyzePuzzle(position: ReviewPosition, side: Color) {
+    openAnalysis([], undefined, position, side)
+  }
+
+  function openAnalysis(uci: string[], item?: Repertoire, review?: ReviewPosition, puzzleSide?: Color) {
     if (dirty && !window.confirm('Replace your unsaved analysis?')) return
     setDirty(false)
     setEditing(item)
-    setAnalysis(previous => ({ key: (previous?.key ?? 0) + 1, moves: uci, review }))
-    navigate({ page: 'analysis', panel: 'play' })
+    setAnalysis(previous => ({ key: (previous?.key ?? 0) + 1, moves: uci, review, puzzleSide }))
+    navigate({ page: 'analysis', panel: 'play', fromPuzzle: puzzleSide ? true : undefined })
     window.scrollTo(0, 0)
   }
 
@@ -122,7 +127,11 @@ export function App() {
           if (editing?.id === id) setEditing(undefined)
           refreshCatalog(id)
         }}/>}
-      {page === 'puzzles' && <PuzzlesPage api={api} settings={settings}/>}
+      {(page === 'puzzles' || view.fromPuzzle) && <div hidden={page !== 'puzzles'}>
+        {view.woodpecker
+          ? <WoodpeckerPage api={api} settings={settings} onAnalyze={analyzePuzzle} back={() => navigate({ woodpecker: false })}/>
+          : <PuzzlesPage api={api} settings={settings} onAnalyze={analyzePuzzle} onWoodpecker={() => navigate({ woodpecker: true })}/>}
+      </div>}
       {page === 'settings' && <SettingsPage settings={settings} update={update} />}
       {(page === 'games' || view.game) && <div hidden={page !== 'games'}>
         <GamesPage api={api} settings={settings} active={page === 'games'}
@@ -131,6 +140,7 @@ export function App() {
       </div>}
       <div hidden={page !== 'analysis'}>
         <AnalysisPage editing={editing} initialReview={analysis?.review} onGames={() => setPage('games')} onDirty={setDirty} onReset={() => setEditing(undefined)}
+          initialOrientation={analysis?.puzzleSide} onPuzzle={view.fromPuzzle ? () => setPage('puzzles') : undefined}
           panel={view.panel} setPanel={panel => navigate({ panel })}
           onSaved={item => { setEditing(item); refreshCatalog(item.id) }}
           key={analysis?.key} initialMoves={analysis?.moves} api={api} settings={settings} onTrain={trainFromAnalysis} active={page === 'analysis'}/>

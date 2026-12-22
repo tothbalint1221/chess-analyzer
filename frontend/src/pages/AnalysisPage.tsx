@@ -25,6 +25,8 @@ import './analysis.css'
 import './repertoire.css'
 
 export interface AnalysisPageProps {
+  initialOrientation?: 'white' | 'black'
+  onPuzzle?: () => void
   api: ApiClient & AnalysisApiClient & RepertoireApiClient & MastersApiClient
   onGames: () => void
   panel: Panel
@@ -63,14 +65,14 @@ function isTyping(target: EventTarget | null) {
   return target instanceof HTMLElement && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)
 }
 
-export function AnalysisPage({ api, settings, onTrain, onGames, active, initialMoves, initialReview, editing, onSaved, onReset, onDirty, panel, setPanel }: AnalysisPageProps) {
+export function AnalysisPage({ api, settings, onTrain, onGames, active, initialMoves, initialReview, initialOrientation, onPuzzle, editing, onSaved, onReset, onDirty, panel, setPanel }: AnalysisPageProps) {
   const [start] = useState(() => initialReview ? reviewTree(initialReview)
     : editing ? importLines(editing.lines) : addMoves(createTree(), ROOT, initialMoves ?? []))
   const [tree, setTree] = useState<MoveTree>(start.tree)
   const [current, setCurrent] = useState(start.id)
   /** The position before the engine line opened last; B returns here. */
   const [engineBase, setEngineBase] = useState<string>()
-  const [orientation, setOrientation] = useState<'white' | 'black'>('white')
+  const [orientation, setOrientation] = useState<'white' | 'black'>(initialOrientation ?? 'white')
   const play = useSound(settings.sound)
   const workspace = useAnalysisWorkspace(api, { tree, current, engineBase }, snapshot => {
     setTree(snapshot.tree)
@@ -224,7 +226,7 @@ export function AnalysisPage({ api, settings, onTrain, onGames, active, initialM
           close={() => open(current === ROOT && !tree.nodes[ROOT].children.length && standard && !workspace.branches.length ? 'menu' : 'play')}/>
         : <>
       <div className="analysis-tools">
-        <button className="back" onClick={() => open('menu')}><ArrowLeft size={16}/> Back</button>
+        <button className="back" onClick={onPuzzle ?? (() => open('menu'))}><ArrowLeft size={16}/> {onPuzzle ? 'Back to puzzle' : 'Back'}</button>
         <button onClick={() => open('setup')}><Grid2X2 size={16}/> Set up position</button>
         {!!workspace.branches.length && <select aria-label="Analysis branch" value={workspace.index}
           onChange={event => workspace.switchTo(Number(event.target.value))}>

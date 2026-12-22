@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react'
-import { Trophy } from 'lucide-react'
+import { Repeat2, Trophy } from 'lucide-react'
 import { ApiError } from '../api/HttpApiClient'
 import type { Attempts, PuzzleApiClient, PuzzleCatalog, PuzzleFilter } from '../api/PuzzleApiClient'
 import { Board } from '../components/Board'
 import type { Settings } from '../settings'
 import { PuzzleLine } from './PuzzleLine'
 import { PuzzlePicker } from './PuzzlePicker'
-import { PuzzleSession } from './PuzzleSession'
+import { PuzzleSession, type AnalyzePuzzle } from './PuzzleSession'
 import './puzzles.css'
 
-export function PuzzlesPage({ api, settings }: { api: PuzzleApiClient; settings: Settings }) {
+export function PuzzlesPage({ api, settings, onWoodpecker, onAnalyze }: {
+  onAnalyze?: AnalyzePuzzle
+  api: PuzzleApiClient; settings: Settings; onWoodpecker?: () => void
+}) {
   const [filter, change] = useState<PuzzleFilter>({ include: 'all', rating_min: 0, rating_max: 4000, themes: [] })
   const [catalog, setCatalog] = useState<PuzzleCatalog>()
   const [attempts, setAttempts] = useState<Attempts>()
@@ -18,6 +21,7 @@ export function PuzzlesPage({ api, settings }: { api: PuzzleApiClient; settings:
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [unavailable, setUnavailable] = useState(false)
+  const [collapsed, setCollapsed] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -50,12 +54,16 @@ export function PuzzlesPage({ api, settings }: { api: PuzzleApiClient; settings:
   </div>
   return <section className="puzzles-page">
     <div className="heading"><h1>Puzzles</h1>
-      {catalog && <strong><Trophy size={18}/> {catalog.rating}</strong>}
+      <div className="puzzle-actions">
+        {!active && onWoodpecker && <button onClick={onWoodpecker}><Repeat2 size={18}/> Woodpecker</button>}
+        {catalog && <strong><Trophy size={18}/> {catalog.rating}</strong>}
+      </div>
     </div>
     {unavailable && <div role="alert" className="notice">Puzzle service unavailable.
       <button onClick={() => refresh(n => n + 1)}>Retry</button></div>}
     {error && <p className="notice" role="alert">{error}</p>}
-    {active ? <PuzzleSession key={active.key} line={active.line} settings={settings} busy={busy}
+    {active ? <PuzzleSession key={active.key} line={active.line} settings={settings} busy={busy} onAnalyze={onAnalyze}
+      collapsed={collapsed} setCollapsed={setCollapsed}
       history={history} back={() => { setActive(undefined); setError('') }} next={() => open()}
       submit={async attempt => {
         setBusy(true)

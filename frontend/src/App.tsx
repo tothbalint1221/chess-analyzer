@@ -1,3 +1,4 @@
+import { BoardWorkspace } from './components/BoardWorkspace'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { Chess } from 'chess.js'
 import { BookOpen, Bot, UserRound, SlidersHorizontal } from 'lucide-react'
@@ -148,6 +149,7 @@ export function App() {
       <div hidden={!inTrainer}>
       <div className="heading"><h1>Opening trainer</h1>
       </div>
+      <BoardWorkspace name="training">
       <div className="workspace">
         {training && continuing ? <StockfishPractice mode={continuing} engineAvailable={engineAvailable} api={api} training={training} settings={settings}
           orientation={orientation} active={inTrainer} onExit={() => navigate({ trainer: 'line' })}
@@ -185,6 +187,7 @@ export function App() {
         </aside>
         </>}
       </div>
+      </BoardWorkspace>
       </div>
     </main>
   </Navigation>

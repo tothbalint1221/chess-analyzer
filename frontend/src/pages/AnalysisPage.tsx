@@ -1,3 +1,4 @@
+import { BoardWorkspace } from '../components/BoardWorkspace'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowDownUp, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, GraduationCap, RotateCcw, Scissors, Undo2 } from 'lucide-react'
 import { Chess, DEFAULT_POSITION } from 'chess.js'
@@ -96,6 +97,7 @@ export function AnalysisPage({ api, settings, onTrain, onGames, active, initialM
   useEffect(() => onDirty(dirty), [dirty, onDirty])
 
   const node = tree.nodes[current]
+  const home = panel === 'menu'
   const moves = useMemo(() => pathTo(tree, current).map(step => step.uci), [tree, current])
   const recognized = useOpening(api, moves, active && standard && panel === 'play')
   const opening = standard ? recognized : null
@@ -189,6 +191,7 @@ export function AnalysisPage({ api, settings, onTrain, onGames, active, initialM
         onSaved={item => { setBaseline(tree); onSaved(item) }}/>}
     </div>}
   </div>
+  <BoardWorkspace name="analysis" resetPanel={home} disabled={!home && panel !== 'play'}>
   <section className="analysis workspace">
     {panel === 'setup' ? <PositionEditor initial={node.fen} orientation={orientation} flip={flip} coordinates={settings.coordinates}
       back={workspace.back} load={workspace.load} busy={busy} error={workspace.error}/> : <>
@@ -289,5 +292,6 @@ export function AnalysisPage({ api, settings, onTrain, onGames, active, initialM
     </aside>
     </>}
   </section>
+  </BoardWorkspace>
   </>
 }

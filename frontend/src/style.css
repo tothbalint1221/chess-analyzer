@@ -76,23 +76,10 @@ h2 { font-size: 22px; letter-spacing: -.6px; line-height: 1.25 }
   touch-action: none;
   background: var(--button) repeating-linear-gradient(135deg, transparent 0 3px, var(--muted) 3px 4px) center / 12px 12px no-repeat;
 }
-body:has(.expanded) { overflow: hidden }
-.table.expanded {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-  width: 100% !important;
-  min-width: 0;
-  max-width: none;
-  height: 100dvh;
-  background: var(--bg);
-  display: grid;
-  place-content: center;
-  grid-template-columns: min(98vw, calc(100dvh - 104px));
-}
-.expanded .board-tools { position: static; justify-content: flex-end; height: 40px }
-.expanded .player { display: none }
-.full-controls { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 58px; font-size: 14px }
+.full-controls { display: none }
+.board-workspace[data-solo=true] .table:has(.full-controls) .player { display: none }
+.board-workspace[data-solo=true] .table:has(.full-controls) .board-tools { position: static; justify-content: flex-end; height: 39px }
+.board-workspace[data-solo=true] .full-controls { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 40px; font-size: 14px }
 .full-controls button { flex-shrink: 0; padding: 7px 12px }
 .board { width: 100%; aspect-ratio: 1; border-radius: 9px; overflow: hidden }
 [data-board="gray"] { --light: #dedede; --dark: #797979 }
@@ -194,7 +181,7 @@ progress { width: 100%; height: 8px; accent-color: var(--link) }
   .brand { height: 52px; font-size: 17px }
   .heading { margin: 17px 0 5px }
   .workspace { padding-left: 26px; --board-size: 100%; grid-template-columns: minmax(0, 1fr); gap: 10px }
-  .table:not(.expanded) { width: 100% !important; min-width: 0; max-width: 100% }
+  .table { width: 100% !important; min-width: 0; max-width: 100% }
   .resize-board { display: none }
   .board-tools button { padding: 6px }
   aside { margin-top: 0 }

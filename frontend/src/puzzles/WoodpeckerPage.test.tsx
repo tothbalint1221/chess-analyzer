@@ -45,7 +45,7 @@ test('a solver-first Woodpecker puzzle records the cycle once and leaves the reg
     await arrow('ArrowRight')
     expect(container.textContent).toContain('Find the best move')
     await click('Play alternate mate')
-    const toggle = container.querySelector<HTMLButtonElement>('.puzzle-toggle')!
+    const toggle = container.querySelector<HTMLButtonElement>('[aria-label="Hide puzzle panel"]')!
     await act(async () => toggle.click())
     expect(container.querySelector('.puzzle-session[hidden]')).not.toBeNull()
     expect(container.querySelector('progress')?.value).toBe(1)

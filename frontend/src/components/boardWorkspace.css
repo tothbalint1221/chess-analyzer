@@ -1,0 +1,72 @@
+.board-workspace { position: relative; display: flow-root }
+.heading:has(+ .board-workspace .workspace-tools) { padding-right: 96px; min-height: 42px }
+.workspace-tools { position: absolute; right: 0; bottom: calc(100% + 13px); display: flex; gap: 6px; z-index: 4 }
+.workspace-tools button { width: 40px; height: 40px; padding: 0; justify-content: center }
+.board-workspace[data-solo=true] :is(.workspace, .game-replay) > :is(aside, .replay-panel, .puzzle-session) { display: none }
+.app-shell .board-workspace[data-solo=true] :is(.workspace, .game-replay) {
+  display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center;
+  padding: 0; margin: 0; gap: 0;
+  --board-size: min(calc(100% - 76px), calc(100dvh - var(--bar) - 190px));
+}
+.board-workspace[data-solo=true] :is(.table, .analysis__board, .replay-board) {
+  width: var(--board-size) !important; min-width: 0; margin: 0; position: relative; top: auto
+}
+/* Size against the space left after the top bar and any profile warning. */
+.app-shell:not(.sidebar-open) main:has(> div:not([hidden]) .board-workspace[data-solo=true]) {
+  display: flex; flex-direction: column; height: calc(100dvh - var(--bar));
+}
+.app-shell:not(.sidebar-open) main > div:not([hidden]):has(.board-workspace[data-solo=true]) {
+  flex: 1; min-height: 0; container-type: size;
+}
+.app-shell:not(.sidebar-open) .heading:has(+ .board-workspace[data-solo=true]) { display: none }
+.app-shell:not(.sidebar-open) .board-workspace[data-solo=true], .board-workspace[data-full=true] {
+  --room: 100cqh; padding-top: 44px;
+}
+.app-shell .board-workspace[data-solo=true][data-full=true] {
+  --room: 100dvh; position: fixed; inset: 0; z-index: 50; background: var(--bg); padding: 44px 8px 0;
+}
+body:has(.board-workspace[data-full=true]) { overflow: hidden }
+.app-shell:not(.sidebar-open) .board-workspace[data-solo=true] .workspace-tools,
+.board-workspace[data-full=true] .workspace-tools { top: 2px; bottom: auto; right: 4px }
+.app-shell:not(.sidebar-open) .board-workspace[data-solo=true] :is(.workspace, .game-replay),
+.app-shell .board-workspace[data-full=true] :is(.workspace, .game-replay) {
+  --board-size: min(calc(100% - var(--side, 8px)), max(0px, var(--room) - 48px - var(--extra, 80px)));
+  height: calc(var(--room) - 44px); align-content: center;
+}
+.games-page:has(.board-workspace[data-solo=true]) { padding-bottom: 0 }
+.app-shell .board-workspace[data-solo=true] .workspace .table,
+.app-shell .board-workspace[data-solo=true] .game-replay .replay-board { position: relative; top: auto }
+.board-workspace .analysis { --extra: 0px; --side: 76px }
+.board-workspace .game-replay { --side: 76px }
+.board-workspace .puzzle-play { --extra: 48px; margin-top: 0 }
+.board-workspace[data-solo=true] .resize-board { display: none }
+.board-workspace[data-solo=true] .puzzle-compact {
+  position: absolute; top: -43px; left: 0; height: 40px; grid-row: auto;
+  max-width: calc(100% - 92px); font-size: 13px; gap: 6px;
+}
+.sidebar-open .board-workspace[data-full=false] .puzzle-compact { top: -54px; left: auto; right: 96px }
+@media (max-width: 600px) {
+  .heading:has(+ .board-workspace .workspace-tools) { flex-wrap: wrap }
+  .heading:has(+ .board-workspace .workspace-tools) .repertoire-actions { flex-wrap: wrap }
+  .board-workspace[data-solo=true] .puzzle-compact button { padding: 5px }
+}
+
+/* Keep navigation stationary when the selected move changes the feedback height. */
+@media (min-width: 761px) {
+  .board-workspace[data-solo=false] .analysis:has(.analysis__panel) { padding-bottom: 4px }
+  .board-workspace[data-solo=false] .analysis__panel:has(.move-list) {
+    height: var(--board-size); overflow-y: auto;
+  }
+  .board-workspace[data-solo=false] .analysis__panel .move-list { flex: 1 1 150px; min-height: 110px }
+  .games-page:has(.game-replay) { padding-bottom: 0 }
+  .app-shell .board-workspace[data-solo=false] .game-replay {
+    --replay-fit: max(360px, calc(100dvh - var(--bar) - 164px));
+    grid-template-columns: minmax(0, min(var(--preferred-board, var(--replay-fit)), var(--replay-fit), 64%)) minmax(330px,1fr);
+  }
+  .board-workspace .game-replay .replay-panel.card {
+    max-height: var(--replay-fit); min-height: 0; overflow-y: auto;
+  }
+  .board-workspace .game-replay .replay-steps { height: var(--replay-fit) }
+  .board-workspace .replay-steps .move-list { flex: 1 1 180px; min-height: 105px }
+  .board-workspace .replay-steps > :not(.move-list) { flex-shrink: 0 }
+}

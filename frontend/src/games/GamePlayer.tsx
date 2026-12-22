@@ -1,3 +1,4 @@
+import { BoardWorkspace } from '../components/BoardWorkspace'
 import { useEffect, useMemo, useState } from 'react'
 import type { AnalysisApiClient } from '../api'
 import type { ReviewPosition } from '../analysis/reviewTree'
@@ -117,7 +118,8 @@ function Replay({ api, active, game, review, settings, onAnalyze, children }: Pi
   }
   const best = detail?.best && detail.best !== detail.uci && ply > 0
     ? advance(positions[ply - 1].fen, detail.best) : undefined
-  return <div className="game-replay">
+  return <BoardWorkspace name="review">
+  <div className="game-replay">
     <div className="replay-board">
       {player(other)}
       <div className="review-board-position">
@@ -180,4 +182,5 @@ function Replay({ api, active, game, review, settings, onAnalyze, children }: Pi
       </>}
     </div>
   </div>
+  </BoardWorkspace>
 }

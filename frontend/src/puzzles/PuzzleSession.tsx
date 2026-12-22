@@ -1,6 +1,7 @@
+import { BoardWorkspace } from '../components/BoardWorkspace'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Square } from 'chess.js'
-import { ArrowLeft, Lightbulb, Microscope, PanelRight, RotateCcw } from 'lucide-react'
+import { ArrowLeft, Lightbulb, Microscope, RotateCcw } from 'lucide-react'
 import type { ReviewPosition } from '../analysis/reviewTree'
 import type { Attempt, PuzzleScore } from '../api/PuzzleApiClient'
 import type { Settings } from '../settings'
@@ -27,7 +28,6 @@ interface Props {
 export function PuzzleSession({ line, settings, history, submit, back, next, busy, mode = 'custom',
   nextLabel, onAnalyze, collapsed, setCollapsed }: Props) {
   const workspace = useRef<HTMLDivElement>(null)
-  const panelLabel = collapsed ? 'Show puzzle panel' : 'Hide puzzle panel'
   const woodpecker = mode === 'woodpecker'
   const [index, setIndex] = useState(0)
   const [hint, setHint] = useState(0)
@@ -96,10 +96,9 @@ export function PuzzleSession({ line, settings, history, submit, back, next, bus
   const advance = <button className="primary" onClick={next} disabled={busy || saving || (woodpecker && saveError)}>
     {nextLabel ?? 'Next puzzle'}
   </button>
-  return <div ref={workspace} className="workspace puzzle-workspace puzzle-play" data-collapsed={collapsed}>
-    <button className="puzzle-toggle" title={panelLabel} aria-label={panelLabel} aria-expanded={!collapsed}
-      onClick={() => setCollapsed(!collapsed)}><PanelRight size={20}/></button>
-    {collapsed && (result || reviewing) && <div className="puzzle-compact" role="status">
+  return <BoardWorkspace name="puzzle" collapsed={collapsed} setCollapsed={setCollapsed}>
+  <div ref={workspace} className="workspace puzzle-workspace puzzle-play">
+    {(result || reviewing) && <div className="puzzle-compact" role="status">
       <strong>{saveError ? 'Save failed' : status}</strong>
       {result ? advance : <button onClick={() => setCursor(undefined)}>Return</button>}
     </div>}
@@ -152,4 +151,5 @@ export function PuzzleSession({ line, settings, history, submit, back, next, bus
       </>}
     </div>
   </div>
+  </BoardWorkspace>
 }

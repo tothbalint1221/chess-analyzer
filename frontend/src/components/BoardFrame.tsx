@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowDownUp, ChartSpline, Maximize, Minimize, Volume2, VolumeX } from 'lucide-react'
+import { useRef, type ReactNode } from 'react'
+import { ArrowDownUp, ChartSpline, Volume2, VolumeX } from 'lucide-react'
 
 const WIDTH_KEY = 'chess-analyzer.boardWidth'
 
@@ -29,36 +29,6 @@ interface Props {
 export function BoardFrame({ children, setWidth, onAnalyze, continuing, sound, onSound, onFlip, onHint, onRetry, active, busy, done, message }: Props) {
   const frame = useRef<HTMLDivElement>(null)
   const drag = useRef<{ x: number; y: number; width: number } | null>(null)
-  const [full, setFull] = useState(false)
-
-  useEffect(() => {
-    function sync() { setFull(document.fullscreenElement === frame.current) }
-    function escape(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !document.fullscreenElement) setFull(false)
-    }
-    document.addEventListener('fullscreenchange', sync)
-    document.addEventListener('keydown', escape)
-    return () => {
-      document.removeEventListener('fullscreenchange', sync)
-      document.removeEventListener('keydown', escape)
-    }
-  }, [])
-
-  async function toggleFullscreen() {
-    if (document.fullscreenElement === frame.current) {
-      await document.exitFullscreen()
-    } else if (full) {
-      setFull(false)
-    } else {
-      try {
-        await frame.current!.requestFullscreen()
-      } catch {
-        // Embedded browsers may only support filling the viewport.
-        setFull(true)
-      }
-    }
-  }
-
   function resize(value: number) {
     const workspace = frame.current!.parentElement!
     const available = workspace.clientWidth - parseFloat(getComputedStyle(workspace).paddingLeft)
@@ -73,27 +43,20 @@ export function BoardFrame({ children, setWidth, onAnalyze, continuing, sound, o
   }
 
   const muteLabel = sound ? 'Mute sounds' : 'Enable sounds'
-  const fullLabel = full ? 'Exit fullscreen' : 'Fullscreen'
-  return <div ref={frame} className={full ? 'table expanded' : 'table'}>
+  return <div ref={frame} className="table">
     <div className="board-tools">
-      {onAnalyze && <button className="analyze-position" disabled={busy} onClick={async () => {
-        if (full) await toggleFullscreen()
-        onAnalyze()
-      }}><ChartSpline size={17}/> Analyze</button>}
+      {onAnalyze && <button className="analyze-position" disabled={busy} onClick={onAnalyze}><ChartSpline size={17}/> Analyze</button>}
       <button onClick={onSound} aria-label={muteLabel} title={muteLabel}>
         {sound ? <Volume2 size={17}/> : <VolumeX size={17}/>}
       </button>
       <button onClick={onFlip} aria-label="Flip board" title="Flip board"><ArrowDownUp size={17}/></button>
-      {active && <button onClick={toggleFullscreen} title={fullLabel} aria-label={fullLabel}>
-        {full ? <Minimize size={17}/> : <Maximize size={17}/>}
-      </button>}
     </div>
     {children}
-    {full && <div className="full-controls">
+    {active && <div className="full-controls">
       <span role="status">{message}</span>
       <button disabled={busy} onClick={done ? onRetry : onHint}>{continuing ? 'Back to line' : done ? 'Retry line' : 'Hint'}</button>
     </div>}
-    {!full && <button className="resize-board" title="Drag to resize board" aria-label="Resize board"
+    <button className="resize-board" title="Drag to resize board" aria-label="Resize board"
       onPointerDown={event => {
         event.currentTarget.setPointerCapture(event.pointerId)
         drag.current = { x: event.clientX, y: event.clientY, width: frame.current!.getBoundingClientRect().width }
@@ -112,6 +75,6 @@ export function BoardFrame({ children, setWidth, onAnalyze, continuing, sound, o
         resize(frame.current!.clientWidth + (['ArrowRight', 'ArrowDown'].includes(event.key) ? 24 : -24))
       }}
       onKeyUp={remember}
-    />}
+    />
   </div>
 }

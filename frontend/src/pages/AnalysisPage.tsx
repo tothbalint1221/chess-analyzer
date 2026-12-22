@@ -1,3 +1,4 @@
+import { EvaluationBar } from '../components/EvaluationBar'
 import { BoardWorkspace } from '../components/BoardWorkspace'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowDownUp, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, GraduationCap, RotateCcw, Scissors, Undo2 } from 'lucide-react'
@@ -98,11 +99,12 @@ export function AnalysisPage({ api, settings, onTrain, onGames, active, initialM
 
   const node = tree.nodes[current]
   const home = panel === 'menu'
+  const visibleFen = home ? DEFAULT_POSITION : node.fen
   const moves = useMemo(() => pathTo(tree, current).map(step => step.uci), [tree, current])
   const recognized = useOpening(api, moves, active && standard && panel === 'play')
   const opening = standard ? recognized : null
   const engine = settings.engine
-  const { evaluation, state } = useEngine(api, node.fen, engine, active && panel !== 'setup')
+  const { evaluation, state } = useEngine(api, visibleFen, engine, active && panel !== 'setup')
   const best = evaluation?.lines[0]
 
   const go = useCallback((id: string | undefined) => {
@@ -112,9 +114,17 @@ export function AnalysisPage({ api, settings, onTrain, onGames, active, initialM
   }, [])
 
   function onMove(uci: string) {
+    if (home) {
+      const empty = createTree()
+      const first = addMove(empty, ROOT, uci)
+      if (!first || !restart('play')) return
+      play(soundForMove(DEFAULT_POSITION, uci))
+      setTree(first.tree)
+      setCurrent(first.id)
+      return
+    }
     const result = addMove(tree, current, uci)
     if (!result) return
-    if (panel === 'menu') open('play')
     play(soundForMove(node.fen, result.tree.nodes[result.id].uci))
     setTree(result.tree)
     setCurrent(result.id)
@@ -150,10 +160,12 @@ export function AnalysisPage({ api, settings, onTrain, onGames, active, initialM
     setTree(empty)
     setCurrent(ROOT)
     setEngineBase(undefined)
+    setOrientation('white')
+    return true
   }
 
   useEffect(() => {
-    if (!active || panel === 'setup' || panel === 'saved' || busy) return
+    if (!active || home || panel === 'setup' || panel === 'saved' || busy) return
     function keydown(event: KeyboardEvent) {
       if (event.target instanceof Element && event.target.closest("dialog")) return
       if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return
@@ -181,7 +193,7 @@ export function AnalysisPage({ api, settings, onTrain, onGames, active, initialM
 
   return <>
   <div className="heading analysis-heading">
-    <h1>{editing?.name ?? workspace.saved?.name ?? 'Analysis'}</h1>
+    <h1>{home ? 'Analysis' : editing?.name ?? workspace.saved?.name ?? 'Analysis'}</h1>
     {panel === 'play' && <div className="repertoire-actions">
       <button title="Save analysis" aria-label="Save analysis" onClick={() => open('saved')}><Bookmark size={17}/></button>
       <button title="Opening Explorer" aria-label="Opening Explorer" onClick={() => open('explorer')}><Compass size={17}/></button>
@@ -193,19 +205,13 @@ export function AnalysisPage({ api, settings, onTrain, onGames, active, initialM
   </div>
   <BoardWorkspace name="analysis" resetPanel={home} disabled={!home && panel !== 'play'}>
   <section className="analysis workspace">
-    {panel === 'setup' ? <PositionEditor initial={node.fen} orientation={orientation} flip={flip} coordinates={settings.coordinates}
+    {panel === 'setup' ? <PositionEditor initial={workspace.previous === 'menu' ? DEFAULT_POSITION : node.fen} orientation={orientation} flip={flip} coordinates={settings.coordinates}
       back={workspace.back} load={workspace.load} busy={busy} error={workspace.error}/> : <>
     <div className="analysis__board">
       {engine.enabled && engine.evalBar &&
-        <div className={'eval-bar' + (orientation === 'black' ? ' eval-bar--flipped' : '')}
-          role="meter" aria-label="Evaluation" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share)}>
-          <div className="eval-bar__white" style={{ height: `${share}%` }}/>
-          <span className={'eval-bar__score' + (share >= 50 ? ' eval-bar__score--white' : '')}>
-            {best ? formatScore(best).replace('+', '') : ''}
-          </span>
-        </div>}
+        <EvaluationBar orientation={home ? 'white' : orientation} share={share} score={best ? formatScore(best).replace('+', '') : ''}/>}
       <div className="analysis__ground">
-        <Board settings={settings} fen={node.fen} orientation={orientation} lastMove={node.uci || undefined}
+        <Board settings={settings} fen={visibleFen} orientation={home ? 'white' : orientation} lastMove={home ? undefined : node.uci || undefined}
           hint={panel === 'play' && engine.enabled && engine.bestMoveArrow ? best?.moves[0] : undefined} onMove={busy || panel === 'saved' ? undefined : onMove}/>
       </div>
     </div>

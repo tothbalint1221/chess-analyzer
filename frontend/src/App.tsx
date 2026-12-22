@@ -119,7 +119,7 @@ export function App() {
     </div>
   }
 
-  return <Navigation page={page} select={setPage} name={name}>
+  return <Navigation page={page} select={page => page === 'analysis' ? navigate({ page, panel: 'menu', fromPuzzle: undefined }) : setPage(page)} name={name}>
     <main data-figurines={settings.figurineNotation} style={{ '--preferred-board': width ? width + 'px' : undefined } as CSSProperties}>
       {warning && <div role="alert" className="profile-warning">{warning}<button onClick={reload}>Retry</button></div>}
       {page === 'stats' && <StatsPage api={api} rows={stats} onTrain={() => setPage('trainer')}/>}

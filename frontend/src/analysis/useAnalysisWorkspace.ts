@@ -75,6 +75,6 @@ export function useAnalysisWorkspace(api: AnalysisApiClient, live: Snapshot, res
     open(target)
   }
 
-  return { panel, open, back: () => open(previous), load, busy, error, notice, reset, index, branches, switchTo,
+  return { panel, previous, open, back: () => open(previous), load, busy, error, notice, reset, index, branches, switchTo,
     saved, setSaved, positions, resume }
 }

@@ -20,7 +20,7 @@
 .move-list .move--alternative { color: var(--muted); font-size: 13px; font-weight: 400 }
 .move-list .move--alternative::before { content: '(' }
 .move-list .move--alternative::after { content: ')' }
-.move-list .move :is(.move-badge,.idea-badge) { margin-left: 5px }
+.move-list .move :is(.move-badge,.idea-badge) { margin-right: 5px }
 .move-list .move .move-badge { min-width: 21px; height: 20px; font-size: 12px }
 [data-figurines=true] .san-piece {
   display: inline-block; font-size: 0; width: 18px; height: 18px; background: currentColor;

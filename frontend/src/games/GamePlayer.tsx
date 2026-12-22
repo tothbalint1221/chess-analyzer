@@ -1,3 +1,5 @@
+import { EvaluationBar } from '../components/EvaluationBar'
+import { whiteShare } from '../analysis'
 import { BoardWorkspace } from '../components/BoardWorkspace'
 import { useEffect, useMemo, useState } from 'react'
 import type { AnalysisApiClient } from '../api'
@@ -67,14 +69,20 @@ function Replay({ api, active, game, review, settings, onAnalyze, children }: Pi
   const end = positions.length - 1
   const position = branch?.moves[branch.cursor - 1] ?? positions[ply]
   const detail = review?.moves[ply - 1]
-  function go(index: number) {
+  const [forward, setForward] = useState(false)
+  const value = branch ? undefined : ply === 0 ? review?.moves[0]?.before : detail?.after
+  const share = value?.mate === 0 ? (position?.turn === 'w' ? 100 : 0)
+    : value ? whiteShare({ score_cp: value.cp, mate: value.mate }) : 50
+
+  function go(index: number, animate = false) {
+    setForward(animate && !branch && index === ply + 1 && index <= end)
     setStepping(true)
     line.clear()
     setPly(Math.max(0, Math.min(end, index)))
   }
   const step = branch?.cursor ?? ply
   const limit = branch ? (settings.engine.enabled ? branch.moves.length : branch.visited) : end
-  const jump = branch ? seek : go
+  const jump = branch ? seek : (index: number) => go(index, true)
 
   useEffect(() => {
     if (!active) return
@@ -99,7 +107,7 @@ function Replay({ api, active, game, review, settings, onAnalyze, children }: Pi
   function play(uci: string) {
     setStepping(true)
     const next = advance(position.fen, uci)
-    if (!branch && positions[ply + 1]?.uci === next.uci) go(ply + 1)
+    if (!branch && positions[ply + 1]?.uci === next.uci) go(ply + 1, true)
     else line.play(next, ply)
   }
 
@@ -119,13 +127,14 @@ function Replay({ api, active, game, review, settings, onAnalyze, children }: Pi
   const best = detail?.best && detail.best !== detail.uci && ply > 0
     ? advance(positions[ply - 1].fen, detail.best) : undefined
   return <BoardWorkspace name="review">
-  <div className="game-replay">
+  <div className="game-replay" data-evaluation={!!review?.moves.length && settings.engine.evalBar}>
     <div className="replay-board">
       {player(other)}
       <div className="review-board-position">
+        {settings.engine.evalBar && value && <EvaluationBar orientation={orientation} share={share} score={score(value).replace('+', '')}/>}
         <Board fen={position.fen} orientation={orientation} settings={settings} lastMove={position.uci || undefined}
           hint={settings.engine.enabled ? branch?.moves[step]?.uci : undefined} onMove={play}/>
-        {!branch && detail && <MoveEffects key={ply} move={detail} orientation={orientation} settings={settings}/>}
+        {!branch && detail && <MoveEffects forward={forward} key={ply} move={detail} orientation={orientation} settings={settings}/>}
       </div>
       {player(orientation)}
     </div>
@@ -153,7 +162,7 @@ function Replay({ api, active, game, review, settings, onAnalyze, children }: Pi
         <div className="game-feedback" aria-live="polite">
           {branch ? <TryLine branch={branch} seek={seek} close={() => go(branch.returnPly)} enabled={settings.engine.enabled}/>
             : detail ? <>
-              <strong>{detail.san} <MoveBadge label={detail.label}/> · {detail.label}</strong>
+              <strong><MoveBadge label={detail.label}/> {detail.san} · <span>{detail.label}</span></strong>
               <span>{score(detail.before)} → {score(detail.after)}</span>
               {best && <button onClick={() => { setPly(ply - 1); line.play(best, ply) }}>Try {best.san}</button>}
               {detail.idea && <MoveOrder move={detail} positions={positions}/>}
@@ -162,9 +171,9 @@ function Replay({ api, active, game, review, settings, onAnalyze, children }: Pi
         <MoveTable startFen={positions[0].fen} moves={positions.slice(1).map(p => p.san)} ply={ply}
           onSelect={go} badge={i => {
             const move = review?.moves[i]
-            return move && <>
+            return move && settings.showMoveLabels && <>
               {hasIdeaBadge(move) && <Lightbulb className="idea-badge" size={16} aria-label="Move order idea"/>}
-              <MoveBadge label={move.label}/>
+              {!['good', 'excellent', 'best'].includes(move.label) && <MoveBadge label={move.label}/>}
             </>
           }}/>
         {!!review?.moves.length && <ReviewGraph moves={review.moves} positions={positions} ply={ply} go={go}/>}

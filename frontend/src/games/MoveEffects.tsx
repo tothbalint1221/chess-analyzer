@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react'
+import { type CSSProperties } from 'react'
 import { GitFork, Pin, TriangleAlert, Zap } from 'lucide-react'
 import type { ReviewedMove, ReviewMotif } from '../api/GamesApiClient'
 import type { Color } from '../api'
@@ -42,48 +42,25 @@ function Motif({ motif, orientation }: { motif: ReviewMotif; orientation: Color 
 }
 
 const ANIMATED = ['brilliant', 'great', 'blunder', 'mistake', 'miss', 'inaccuracy']
-const CAPTIONED = ['brilliant', 'great', 'blunder']
-const SPARKS = 8
-
-/** The last ply shown and whether it was reached by one step forward. The effects remount on every
- * ply, so this lives outside them; repeated renders of the same ply (React's strict mode) reuse it.
- * The start position shows no effects, so ply 1 counts as a step forward unless it came from ply 2. */
-let last = { ply: -1, forward: false }
-function steppedForward(ply: number) {
-  if (ply !== last.ply) last = { ply, forward: ply === last.ply + 1 || (ply === 1 && last.ply !== 2) }
-  return last.forward
-}
-
-export function MoveEffects({ move, orientation, settings }: {
-  move: ReviewedMove; orientation: Color; settings: Settings
+export function MoveEffects({ move, orientation, settings, forward }: {
+  forward: boolean; move: ReviewedMove; orientation: Color; settings: Settings
 }) {
   const { x, y } = squareCenter(move.uci.slice(2, 4), orientation)
   const { label } = move
-  const [forward] = useState(() => steppedForward(move.ply))
   // Only a single step forward plays the effect: not jumps, the slider or going back.
-  const animate = settings.moveAnimations && forward && ANIMATED.includes(label)
+  const animate = settings.showMoveLabels && settings.moveAnimations && forward && ANIMATED.includes(label)
   // The badge sits on the square's top right corner, kept inside the board.
   const badge = { left: Math.min(x + .32, 7.7) * 12.5 + '%', top: Math.max(y - .32, .3) * 12.5 + '%' }
   return <div className="move-effects" data-label={label} data-animate={animate}
     style={{ '--x': x * 12.5 + '%', '--y': y * 12.5 + '%' } as CSSProperties}>
-    {animate && label !== 'inaccuracy' && <div className="move-flash" aria-hidden="true">
-      {(label === 'brilliant' || label === 'great') && <i className="wave"/>}
-      {label === 'brilliant' && <i className="wave second"/>}
-      {label === 'blunder' && <i className="vignette"/>}
-    </div>}
+    {animate && <div className="move-flash" aria-hidden="true"/>}
     {settings.showMoveLabels && !!move.motifs?.length &&
       <svg className="review-motifs" viewBox="0 0 8 8" role="img"
         aria-label={move.motifs.map(m => m.kind + ' ' + m.from + ' ' + m.to.join(' ')).join(', ')}>
         {move.motifs.map((m, i) => <Motif key={i} motif={m} orientation={orientation}/>)}
       </svg>}
     {settings.showMoveLabels && <span className="board-badge" style={badge}>
-      {animate && label === 'brilliant' && <span className="sparks" aria-hidden="true">
-        {Array.from({ length: SPARKS }, (_, i) =>
-          <i key={i} style={{ '--angle': i * 360 / SPARKS + 'deg' } as CSSProperties}/>)}
-      </span>}
       <MoveBadge label={label}/>
-      {animate && CAPTIONED.includes(label) &&
-        <span aria-hidden="true" className={x > 4.5 ? 'badge-title left' : 'badge-title'}>{label}</span>}
     </span>}
   </div>
 }

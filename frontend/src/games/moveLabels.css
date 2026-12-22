@@ -1,14 +1,14 @@
 /* Fills chosen for at least 3:1 against the white glyph; inaccuracy is light, so its glyph is dark. */
 [data-label=brilliant] { --label-color: #0e9f93 }
-[data-label=great] { --label-color: #2f6fe0 }
-[data-label=best] { --label-color: #2a8f4e }
+[data-label=great] { --label-color: #5181ab }
+[data-label=best] { --label-color: #639536 }
 [data-label=excellent] { --label-color: #4f8f2c }
-[data-label=good] { --label-color: #687587 }
+[data-label=good] { --label-color: #668446 }
 [data-label=book] { --label-color: #8a6236 }
 [data-label=inaccuracy] { --label-color: #f2b705; --label-ink: #241a00 }
-[data-label=mistake] { --label-color: #d0610a }
-[data-label=miss] { --label-color: #c2336f }
-[data-label=blunder] { --label-color: #d81e36 }
+[data-label=mistake] { --label-color: #d97524 }
+[data-label=miss] { --label-color: #d95342 }
+[data-label=blunder] { --label-color: #df3434 }
 
 .move-badge {
   display: inline-grid; place-items: center; flex: none; vertical-align: middle;
@@ -16,9 +16,9 @@
   filter: drop-shadow(0 1px 1.5px #0006);
 }
 .move-badge svg { width: 100%; height: 100%; overflow: visible }
-.badge-disc { fill: var(--label-color); stroke: #fff; stroke-width: 1.5 }
+.badge-disc { fill: var(--label-color); stroke: none }
 .move-badge text {
-  fill: var(--label-ink, #fff); font: 900 10.5px/1 system-ui, 'Segoe UI', sans-serif;
+  fill: var(--label-ink, #fff); font: 800 12px/1 system-ui, 'Segoe UI', sans-serif;
   letter-spacing: -.6px; text-anchor: middle; dominant-baseline: central;
 }
 .move-badge .badge-fill { fill: var(--label-ink, #fff) }

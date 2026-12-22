@@ -19,12 +19,12 @@ const labels: Record<Label, [symbol: string, description: string, chessComOnly?:
 /** Drawn glyphs: the same on every system, unlike ★ ✓ or a font's question marks. */
 const icons: Partial<Record<Label, string>> = {
   best: 'M10 3.6l1.95 4.1 4.45.55-3.27 3.08.84 4.42L10 13.58l-3.97 2.17.84-4.42L3.6 8.25l4.45-.55z',
-  excellent: 'M2.9 10.4l2.6 2.6 5.1-5.6M9 10.4l2.6 2.6 5.5-6',
+  excellent: 'M3 9h3v7H3zM7 9l3-5c1-1 2 0 2 1v3h3q2 0 1.5 2l-1.2 5q-.2 1-2 1H7z',
   good: 'M5.2 10.3l3.3 3.3 6.3-6.9',
   book: 'M4.6 5.6c1.9-.7 3.9-.5 5.4.9v8.1c-1.5-1.3-3.5-1.5-5.4-.8zM15.4 5.6c-1.9-.7-3.9-.5-5.4.9v8.1c1.5-1.3 3.5-1.5 5.4-.8z',
   miss: 'M6.4 6.4l7.2 7.2M13.6 6.4l-7.2 7.2',
 }
-const filled: Partial<Record<Label, boolean>> = { best: true }
+const filled: Partial<Record<Label, boolean>> = { best: true, excellent: true }
 
 export function MoveBadge({ label }: { label: Label }) {
   const icon = icons[label]
@@ -58,7 +58,7 @@ export function MoveLabelSettings({ settings, update }: {
           <span><strong>{label}</strong> · {description}</span></li>
       })}
     </ul>
-    <label className="setting-row">Show labels on the board
+    <label className="setting-row">Show labels on the board and move list
       <input type="checkbox" role="switch" checked={settings.showMoveLabels}
         onChange={event => update({ showMoveLabels: event.target.checked })}/>
     </label>

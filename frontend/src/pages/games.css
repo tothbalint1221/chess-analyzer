@@ -100,3 +100,11 @@
   .review-state { font-size: 11px }
   .replay-panel.replay-steps { min-height: max(500px, 70dvh) }
 }
+
+.game-replay[data-evaluation=true] { padding-left: 36px }
+.game-row:is(:hover, :focus-visible) .review-state { box-shadow: 0 0 0 1px currentColor; color: var(--link) }
+.replay-steps .move-list .move-badge { width: 18px; min-width: 18px; height: 18px; filter: none }
+.replay-steps .move:has(.move-badge) { color: color-mix(in srgb, var(--text) 80%, var(--link)) }
+.replay-steps .game-feedback strong > span { text-transform: capitalize }
+.replay-steps .game-feedback strong { display: inline-flex; gap: 5px; align-items: center }
+.board-workspace[data-solo=true] .game-replay[data-evaluation=true] { padding-left: 0 }

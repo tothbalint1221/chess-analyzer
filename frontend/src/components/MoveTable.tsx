@@ -45,7 +45,7 @@ export function MoveTable({ moves, ply, startFen, onSelect, badge, alternatives 
 
   function cell(i: number) {
     if (!moves[i]) return <div/>
-    const content = <><Notation san={moves[i]}/>{badge?.(i)}</>
+    const content = <>{badge?.(i)}<Notation san={moves[i]}/></>
     return <div className="move-cell">
       {onSelect ? <button className="move" aria-current={ply === i + 1} onClick={() => onSelect(i + 1)}>{content}</button>
         : <span className="move" aria-current={ply === i + 1}>{content}</span>}

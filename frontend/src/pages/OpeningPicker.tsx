@@ -73,7 +73,25 @@ export function OpeningPicker({ initialSelection, profile, api, active, onStart,
     setError('')
   }
 
+  const [cleared, setCleared] = useState(false)
+  function clearSelection() {
+    selection.current++
+    requested.current = undefined
+    setCleared(true)
+    setQuery('')
+    setError('')
+    setOpening(undefined)
+    setHover(undefined)
+    setGroup(undefined)
+    setLine(undefined)
+    setBranch(0)
+    setDepth(1)
+    setFromBranch(false)
+    onPreview(undefined)
+  }
+
   async function load(id: string, lineId?: string) {
+    setCleared(false)
     const ticket = ++selection.current
     setQuery('')
     setError('')
@@ -102,7 +120,7 @@ export function OpeningPicker({ initialSelection, profile, api, active, onStart,
   }, [api])
 
   useEffect(() => {
-    if (!index) return
+    if (!index || cleared) return
     const items = index.openings
     const targetLine = requested.current
     if (targetLine) {
@@ -143,6 +161,7 @@ export function OpeningPicker({ initialSelection, profile, api, active, onStart,
 
   return <fieldset className="picker" disabled={starting}>
     <div className="setup-title"><h2 className="picker__title">Training setup</h2>
+      <button className="group-link" type="button" onClick={clearSelection}>Clear</button>
       {profile && <label><input type="checkbox" checked={onlyStars}
         onChange={event => setOnlyStars(event.target.checked)}/> Favorites only</label>}
     </div>
@@ -168,7 +187,7 @@ export function OpeningPicker({ initialSelection, profile, api, active, onStart,
         {profile && opening && <FavoriteButton profile={profile} item={Favorites.opening(opening.id)} label="opening"/>}
       </div>
         <select id="opening" className="picker__select" value={opening?.id ?? ''} onChange={e => load(e.target.value)}>
-          {!opening && <option disabled value="">{error ? 'Select opening' : 'Loading…'}</option>}
+          {!opening && <option disabled value="">{error || cleared ? 'Select opening' : 'Loading…'}</option>}
           {index?.openings.some(o => o.custom) && <optgroup label="My Repertoire">
             {index.openings.filter(o => o.custom).map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
           </optgroup>}
@@ -178,7 +197,7 @@ export function OpeningPicker({ initialSelection, profile, api, active, onStart,
       <div className="picker__field"><div className="picker__label"><label htmlFor="variation">Variation</label>
         {profile && opening && <FavoriteButton profile={profile} item={Favorites.variation(opening.id, variation)} label="variation"/>}
       </div>
-        <select id="variation" className="picker__select" value={variation} onChange={e => choose(variations.get(e.target.value)![0])}>
+        <select disabled={!opening} id="variation" className="picker__select" value={variation} onChange={e => choose(variations.get(e.target.value)![0])}>
           {Array.from(variations, ([name, items]) =>
             <option key={name} value={name}>{name} ({items.length})</option>)}
         </select>

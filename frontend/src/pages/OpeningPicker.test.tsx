@@ -54,3 +54,21 @@ test('starts training with the chosen line, color and depth', async () => {
 
   await act(async () => root.unmount())
 })
+
+test('Clear cancels a pending selection and resets the board until another opening is chosen', async () => {
+  const api = fakeApi()
+  const original = api.getOpening
+  let finish!: () => void
+  api.getOpening = id => new Promise(resolve => { finish = () => resolve(original(id)) })
+  const box = document.createElement('div')
+  const root = createRoot(box)
+  const preview = vi.fn()
+  try {
+    await act(async () => root.render(<OpeningPicker active onPreview={preview} api={api} onStart={vi.fn()} onColorChange={vi.fn()}/>))
+    await act(async () => [...box.querySelectorAll('button')].find(button => button.textContent === 'Clear')!.click())
+    await act(async () => finish())
+    expect(box.querySelector('select')?.value).toBe('')
+    expect(box.querySelector<HTMLButtonElement>('.picker__start')?.disabled).toBe(true)
+    expect(preview).toHaveBeenLastCalledWith(undefined)
+  } finally { await act(async () => root.unmount()) }
+})

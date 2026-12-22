@@ -17,8 +17,16 @@ from chess_analyzer.services.review_service import (
     UnknownReviewError,
 )
 from chess_analyzer.services.training_service import TrainingService, TrainingStart, UnknownSessionError
+from chess_analyzer.services.woodpecker_service import (
+    CycleStats,
+    UnknownWoodpeckerError,
+    WoodpeckerConflictError,
+    WoodpeckerService,
+    WoodpeckerState,
+)
 
 __all__ = [
+    "CycleStats",
     "AnalysisService",
     "ExplorerService",
     "GameService",
@@ -41,4 +49,8 @@ __all__ = [
     "UnknownRepertoireError",
     "UnknownReviewError",
     "UnknownSessionError",
+    "UnknownWoodpeckerError",
+    "WoodpeckerConflictError",
+    "WoodpeckerService",
+    "WoodpeckerState",
 ]

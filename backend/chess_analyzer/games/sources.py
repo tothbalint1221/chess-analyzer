@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 import httpx
 
 from chess_analyzer.domain import Game
+from chess_analyzer.games.filters import GameFilter
 from chess_analyzer.games.pgn import build_game, read_games
 
 UNAVAILABLE = "unavailable"
@@ -30,7 +31,9 @@ class GameSource(ABC):
     time_classes: tuple[str, ...]
 
     @abstractmethod
-    def fetch(self, username: str, time_classes: set[str], limit: int, imported_at: datetime) -> list[Game]: ...
+    def fetch(self, username: str, time_classes: set[str], limit: int, imported_at: datetime,
+              keep: GameFilter = GameFilter()) -> list[Game]:
+        """Up to limit games that keep matches, newest first."""
 
     def close(self) -> None:
         """Frees connections when the server stops. Nothing to free by default."""
@@ -55,7 +58,8 @@ class ChessComSource(GameSource):
     def __init__(self, client: httpx.Client | None = None) -> None:
         self._client = client or httpx.Client(timeout=15.0, headers={"User-Agent": USER_AGENT})
 
-    def fetch(self, username: str, time_classes: set[str], limit: int, imported_at: datetime) -> list[Game]:
+    def fetch(self, username: str, time_classes: set[str], limit: int, imported_at: datetime,
+              keep: GameFilter = GameFilter()) -> list[Game]:
         archives = self._get(self.ARCHIVES.format(username.lower()), username).get("archives", [])
         games: list[Game] = []
         for archive in reversed(archives):
@@ -68,11 +72,14 @@ class ChessComSource(GameSource):
                     continue
                 url = item.get("url")
                 end = item.get("end_time")
-                games.append(build_game(
+                game = build_game(
                     parsed[0], "chesscom", item.get("uuid") or (url or "").rsplit("/", 1)[-1], imported_at,
                     url=url, time_class=item["time_class"],
                     played_at=datetime.fromtimestamp(end, timezone.utc) if end else None, username=username,
-                ))
+                )
+                if not keep.matches(game):
+                    continue
+                games.append(game)
                 if len(games) >= limit:
                     return games
         return games
@@ -106,9 +113,14 @@ class LichessSource(GameSource):
         self._client = client or httpx.Client(timeout=httpx.Timeout(10.0, read=60.0))
         self._headers = headers
 
-    def fetch(self, username: str, time_classes: set[str], limit: int, imported_at: datetime) -> list[Game]:
+    def fetch(self, username: str, time_classes: set[str], limit: int, imported_at: datetime,
+              keep: GameFilter = GameFilter()) -> list[Game]:
         params = {"max": limit, "perfType": ",".join(sorted(time_classes)), "pgnInJson": "true",
                   "clocks": "true", "evals": "false", "opening": "false"}
+        if keep.opponent:  # Lichess filters before max, so the limit counts matching games only
+            params["vs"] = keep.opponent
+        if keep.color != "any":
+            params["color"] = keep.color
         games: list[Game] = []
         try:
             with self._client.stream("GET", self.EXPORT.format(username), params=params,
@@ -126,12 +138,16 @@ class LichessSource(GameSource):
                     if not parsed:
                         continue
                     played = item.get("lastMoveAt") or item.get("createdAt")
-                    games.append(build_game(
+                    game = build_game(
                         parsed[0], "lichess", item["id"], imported_at, url=f"https://lichess.org/{item['id']}",
                         time_class=item.get("speed"),
                         played_at=datetime.fromtimestamp(played / 1000, timezone.utc) if played else None,
                         username=username,
-                    ))
+                    )
+                    if keep.matches(game):
+                        games.append(game)
+        except UnknownPlayerError:  # a KeyError too: it must not turn into "unexpected answer" below
+            raise
         except httpx.HTTPError:
             raise GameSourceUnavailableError(UNAVAILABLE, "Lichess cannot be reached") from None
         except (ValueError, KeyError):

@@ -33,7 +33,11 @@ from chess_analyzer.services import (
     ThemeScore,
     TrainingService,
     TrainingStart,
+    CycleStats,
+    WoodpeckerService,
+    WoodpeckerState,
 )
+from chess_analyzer.domain.woodpecker import WoodpeckerSet
 
 
 class GameApi:
@@ -50,6 +54,7 @@ class GameApi:
         games: GameService,
         reviews: ReviewService,
         puzzles: PuzzleService,
+        woodpecker: WoodpeckerService,
     ) -> None:
         self._openings = openings
         self._training = training
@@ -60,6 +65,7 @@ class GameApi:
         self._games = games
         self._reviews = reviews
         self._puzzles = puzzles
+        self._woodpecker = woodpecker
 
     def openings(self) -> list[Opening]:
         return self._openings.all()
@@ -107,8 +113,8 @@ class GameApi:
         return self._explorer.masters(fen)
 
     def import_games(self, source: str, username: str | None, pgn: str | None, time_classes: list[str],
-                     limit: int | None) -> ImportResult:
-        return self._games.import_games(source, username, pgn, time_classes, limit)
+                     limit: int | None, opponent: str | None = None, color: str = "any") -> ImportResult:
+        return self._games.import_games(source, username, pgn, time_classes, limit, opponent, color)
 
     def games(self, limit: int, offset: int) -> tuple[list[Game], int]:
         return self._games.games(limit, offset)
@@ -163,6 +169,25 @@ class GameApi:
 
     def puzzle_attempts(self, limit: int, before: int | None) -> list[PuzzleAttempt]:
         return self._puzzles.attempts(limit, before)
+
+    def woodpecker_sets(self) -> list[WoodpeckerSet]:
+        return self._woodpecker.sets()
+
+    def start_woodpecker(self, set_id: str) -> WoodpeckerState:
+        return self._woodpecker.start(set_id)
+
+    def woodpecker_state(self) -> WoodpeckerState:
+        return self._woodpecker.current()
+
+    def add_woodpecker_result(self, run_id: int, cycle: int, puzzle_id: str, solved: bool, hinted: bool,
+                              seconds: float) -> tuple[bool, WoodpeckerState]:
+        return self._woodpecker.record(run_id, cycle, puzzle_id, solved, hinted, seconds)
+
+    def next_woodpecker_cycle(self) -> WoodpeckerState:
+        return self._woodpecker.next_cycle()
+
+    def woodpecker_stats(self, run_id: int) -> list[CycleStats]:
+        return self._woodpecker.stats(run_id)
 
     def close(self) -> None:
         """Frees the engine process and the network and database connections when the server stops."""

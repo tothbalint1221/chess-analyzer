@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 
 from chess_analyzer.domain import Puzzle, PuzzleAttempt, PuzzleRating
+from chess_analyzer.domain.puzzle import CATALOG_SOURCES
 from chess_analyzer.puzzles.glicko import rate
 from chess_analyzer.puzzles.lichess_puzzles import LichessPuzzles
 from chess_analyzer.storage import PuzzleStore
@@ -71,6 +72,8 @@ class PuzzleService:
 
     def attempt(self, puzzle_id: str, solved: bool, seconds: float, hinted: bool) -> PuzzleAttempt:
         puzzle = self.puzzle(puzzle_id)
+        if puzzle.source not in CATALOG_SOURCES:
+            raise ValueError("A Woodpecker-only puzzle has no rating: save its result through Woodpecker")
         if seconds < 0:
             raise ValueError("seconds cannot be negative")
         before = self.rating()

@@ -3,13 +3,17 @@ from datetime import datetime
 
 LICHESS = "lichess"
 OWN = "own"
+POLGAR = "polgar"
+FAMOUS = "famous"
+CATALOG_SOURCES = (LICHESS, OWN)
+"""Sources the Custom puzzles catalog picks from. Puzzles of other sources are only in Woodpecker sets."""
 
 
 @dataclass(frozen=True)
 class Puzzle:
-    """A position with one right line, in the Lichess format: fen is the position before the
-    opponent's move, moves[0] is that move (played for the player), and from there the player's
-    moves and the replies alternate."""
+    """A position with one right line. With opponent_first (the Lichess format) fen is the position
+    before the opponent's move and moves[0] is that move, played for the player; without it the player
+    moves first from fen. From the player's first move on, the player's moves and the replies alternate."""
 
     id: str
     fen: str
@@ -20,6 +24,7 @@ class Puzzle:
     rating_deviation: int | None = None
     popularity: int | None = None
     plays: int | None = None
+    opponent_first: bool = True
 
 
 @dataclass(frozen=True)

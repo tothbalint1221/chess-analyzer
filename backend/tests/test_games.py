@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from chess_analyzer.api.app import app
-from chess_analyzer.games import ChessComSource, LichessSource, UnknownPlayerError, read_games
+from chess_analyzer.games import ChessComSource, GameFilter, LichessSource, UnknownPlayerError, read_games
 from chess_analyzer.games.pgn import build_game
 from chess_analyzer.domain import GameReview, Repertoire, TrainingResult
 from chess_analyzer.storage import InMemoryProfileStore, JsonFileProfileStore
@@ -117,3 +117,27 @@ def test_copying_the_profile_adds_only_what_the_target_lacks(tmp_path):
     assert first == {"settings": 0, "favorites": 1, "results": 1, "repertoires": 1, "games": 1, "reviews": 0}
     assert target.review(game.id).depth == 20 and target.repertoires()[0].name == "Mine"
     assert set(copy_profile(source, target).values()) == {0}  # a second run adds nothing
+
+
+def test_opponent_and_color_filters_apply_before_the_limit():
+    def chesscom(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/archives"):
+            return httpx.Response(200, json={"archives": ["https://api.chess.com/m/1"]})
+        return httpx.Response(200, json={"games": [
+            {"uuid": f"g{n}", "pgn": SCHOLAR, "time_class": "rapid", "rules": "chess", "end_time": n} for n in range(3)]})
+
+    site = ChessComSource(httpx.Client(transport=httpx.MockTransport(chesscom)))
+    white, black = read_games(SCHOLAR)[0].headers["White"], read_games(SCHOLAR)[0].headers["Black"]
+    assert len(site.fetch(black, {"rapid"}, 2, NOW, GameFilter(opponent=white.upper(), color="black"))) == 2
+    assert site.fetch(black, {"rapid"}, 2, NOW, GameFilter(color="white")) == []
+    assert site.fetch(black, {"rapid"}, 2, NOW, GameFilter(opponent="someone-else")) == []
+
+    asked = {}
+
+    def lichess(request: httpx.Request) -> httpx.Response:
+        asked.update(request.url.params)
+        return httpx.Response(200, text="")
+
+    LichessSource(None, httpx.Client(transport=httpx.MockTransport(lichess))).fetch(
+        "Bela", {"blitz"}, 10, NOW, GameFilter(opponent="Anna", color="white"))
+    assert (asked["vs"], asked["color"], asked["max"]) == ("Anna", "white", "10")  # Lichess filters before max

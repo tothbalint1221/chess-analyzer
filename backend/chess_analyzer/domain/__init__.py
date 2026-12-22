@@ -11,5 +11,6 @@ from chess_analyzer.domain.puzzle import Puzzle, PuzzleAttempt, PuzzleRating
 from chess_analyzer.domain.repertoire import Repertoire
 from chess_analyzer.domain.review import GameReview, ReviewedMove, Score
 from chess_analyzer.domain.training_result import TrainingResult
+from chess_analyzer.domain.woodpecker import Cycle, CycleResult, SetEntry, WoodpeckerRun, WoodpeckerSet
 
-__all__ = ["EngineLine", "Evaluation", "Game", "GameReview", "RecognizedOpening", "Line", "LineStats", "MasterMove", "MasterOpening", "MastersPosition", "MoveResult", "Opening", "Puzzle", "PuzzleAttempt", "PuzzleRating", "Repertoire", "ReviewedMove", "Score", "TrainingResult", "UnknownLineError", "summarize"]
+__all__ = ["EngineLine", "Evaluation", "Game", "GameReview", "RecognizedOpening", "Line", "LineStats", "MasterMove", "MasterOpening", "MastersPosition", "MoveResult", "Opening", "Puzzle", "PuzzleAttempt", "PuzzleRating", "Repertoire", "ReviewedMove", "Score", "SetEntry", "TrainingResult", "UnknownLineError", "summarize", "Cycle", "CycleResult", "WoodpeckerRun", "WoodpeckerSet"]

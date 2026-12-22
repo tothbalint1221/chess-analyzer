@@ -1,5 +1,5 @@
 from dataclasses import asdict
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -8,7 +8,9 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
 from chess_analyzer.domain import Game, GameReview, Puzzle, PuzzleAttempt, PuzzleRating, Repertoire, TrainingResult
-from chess_analyzer.storage.profile_store import LOCAL_PROFILE, ProfileStore, move_from_json
+from chess_analyzer.domain.puzzle import CATALOG_SOURCES
+from chess_analyzer.domain.woodpecker import Cycle, CycleResult, SetEntry, WoodpeckerRun, WoodpeckerSet
+from chess_analyzer.storage.profile_store import LOCAL_PROFILE, ActiveRunError, CycleExistsError, ProfileStore, move_from_json
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
 MIGRATION_LOCK = 4_172_009_311
@@ -267,9 +269,10 @@ class PostgresProfileStore(ProfileStore):
         )
         return [row[0] for row in rows]
 
-    PUZZLE_COLUMNS = "id, fen, moves, rating, themes, source, rating_deviation, popularity, plays"
-    MINE = "(p.profile_id IS NULL OR p.profile_id = %(profile)s)"
-    """A profile sees the shared puzzles and those made from its own games, never another profile's."""
+    PUZZLE_COLUMNS = "id, fen, moves, rating, themes, source, rating_deviation, popularity, plays, opponent_first"
+    MINE = f"(p.profile_id IS NULL OR p.profile_id = %(profile)s) AND p.source IN {CATALOG_SOURCES!r}"
+    """A profile sees the shared puzzles and those made from its own games, never another profile's.
+    Woodpecker-only sources (Polgár, famous games) stay out of the Custom puzzles catalog."""
 
     def puzzle(self, puzzle_id: str) -> Puzzle | None:
         rows = self._rows(f"SELECT {self.PUZZLE_COLUMNS} FROM puzzles WHERE id = %s", (puzzle_id,))
@@ -279,10 +282,10 @@ class PostgresProfileStore(ProfileStore):
         with self._pool.connection() as connection, connection.transaction(), connection.cursor() as cursor:
             before = cursor.execute("SELECT count(*) FROM puzzles").fetchone()[0]
             cursor.executemany(
-                f"""INSERT INTO puzzles ({self.PUZZLE_COLUMNS}) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                f"""INSERT INTO puzzles ({self.PUZZLE_COLUMNS}) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     ON CONFLICT (id) DO NOTHING""",
                 [(puzzle.id, puzzle.fen, list(puzzle.moves), puzzle.rating, list(puzzle.themes), puzzle.source,
-                  puzzle.rating_deviation, puzzle.popularity, puzzle.plays) for puzzle in puzzles],
+                  puzzle.rating_deviation, puzzle.popularity, puzzle.plays, puzzle.opponent_first) for puzzle in puzzles],
             )
             return cursor.execute("SELECT count(*) FROM puzzles").fetchone()[0] - before
 
@@ -359,6 +362,131 @@ class PostgresProfileStore(ProfileStore):
             (self._profile,),
         )
         return {theme: (tried, solved) for theme, tried, solved in rows}
+
+    RUN_COLUMNS = "id, set_id, set_version, started_at, finished_at, end_reason"
+    CYCLE_COLUMNS = "run_id, number, planned_days, started_at, finished_at"
+
+    def save_woodpecker_set(self, woodpecker_set: WoodpeckerSet) -> bool:
+        with self._pool.connection() as connection, connection.transaction(), connection.cursor() as cursor:
+            created = cursor.execute(
+                """INSERT INTO woodpecker_sets (id, version, title) VALUES (%s, %s, %s)
+                   ON CONFLICT (id, version) DO NOTHING RETURNING id""",
+                (woodpecker_set.id, woodpecker_set.version, woodpecker_set.title),
+            ).fetchone()
+            if not created:
+                return False
+            cursor.executemany(
+                """INSERT INTO woodpecker_set_entries (set_id, set_version, position, puzzle_id, level)
+                   VALUES (%s, %s, %s, %s, %s)""",
+                [(woodpecker_set.id, woodpecker_set.version, entry.position, entry.puzzle_id, entry.level)
+                 for entry in woodpecker_set.entries],
+            )
+            return True
+
+    def woodpecker_sets(self) -> list[WoodpeckerSet]:
+        sets = self._rows("SELECT id, version, title FROM woodpecker_sets ORDER BY created_at, id, version")
+        return [self._woodpecker_set(*row) for row in sets]
+
+    def woodpecker_set(self, set_id: str, version: int) -> WoodpeckerSet | None:
+        rows = self._rows("SELECT id, version, title FROM woodpecker_sets WHERE id = %s AND version = %s",
+                          (set_id, version))
+        return self._woodpecker_set(*rows[0]) if rows else None
+
+    def _woodpecker_set(self, set_id: str, version: int, title: str) -> WoodpeckerSet:
+        entries = self._rows(
+            """SELECT position, puzzle_id, level FROM woodpecker_set_entries
+               WHERE set_id = %s AND set_version = %s ORDER BY position""",
+            (set_id, version),
+        )
+        return WoodpeckerSet(set_id, version, title, tuple(SetEntry(*row) for row in entries))
+
+    def start_run(self, set_id: str, version: int, at: datetime, planned_days: int) -> WoodpeckerRun:
+        try:
+            with self._pool.connection() as connection, connection.transaction():
+                row = connection.execute(
+                    f"""INSERT INTO woodpecker_runs (profile_id, set_id, set_version, started_at)
+                        VALUES (%s, %s, %s, %s) RETURNING {self.RUN_COLUMNS}""",
+                    (self._profile, set_id, version, at),
+                ).fetchone()
+                connection.execute(
+                    "INSERT INTO woodpecker_cycles (run_id, number, planned_days, started_at) VALUES (%s, 1, %s, %s)",
+                    (row[0], planned_days, at),
+                )
+        except psycopg.errors.UniqueViolation as error:
+            raise ActiveRunError("An unfinished Woodpecker run exists") from error
+        return WoodpeckerRun(*row)
+
+    def latest_run(self) -> WoodpeckerRun | None:
+        rows = self._rows(
+            f"SELECT {self.RUN_COLUMNS} FROM woodpecker_runs WHERE profile_id = %s ORDER BY id DESC LIMIT 1",
+            (self._profile,),
+        )
+        return WoodpeckerRun(*rows[0]) if rows else None
+
+    def woodpecker_run(self, run_id: int) -> WoodpeckerRun | None:
+        rows = self._rows(
+            f"SELECT {self.RUN_COLUMNS} FROM woodpecker_runs WHERE profile_id = %s AND id = %s",
+            (self._profile, run_id),
+        )
+        return WoodpeckerRun(*rows[0]) if rows else None
+
+    def cycles(self, run_id: int) -> list[Cycle]:
+        rows = self._rows(
+            f"""SELECT {", ".join(f"c.{column}" for column in self.CYCLE_COLUMNS.split(", "))}
+                FROM woodpecker_cycles c JOIN woodpecker_runs r ON r.id = c.run_id
+                WHERE r.profile_id = %s AND c.run_id = %s ORDER BY c.number""",
+            (self._profile, run_id),
+        )
+        return [Cycle(*row) for row in rows]
+
+    OWN_RUN = "SELECT id FROM woodpecker_runs WHERE profile_id = %s"
+    """Cycles and results are reached only through a run of this profile."""
+
+    def add_cycle(self, run_id: int, number: int, planned_days: int, at: datetime) -> Cycle:
+        try:
+            rows = self._rows(
+                f"""INSERT INTO woodpecker_cycles (run_id, number, planned_days, started_at)
+                    SELECT %s, %s, %s, %s WHERE %s IN ({self.OWN_RUN}) RETURNING 1""",
+                (run_id, number, planned_days, at, run_id, self._profile),
+            )
+        except psycopg.errors.UniqueViolation as error:
+            raise CycleExistsError(f"Cycle {number} of run {run_id} exists") from error
+        if not rows:
+            raise KeyError(f"No Woodpecker run {run_id}")
+        return Cycle(run_id, number, planned_days, at)
+
+    def close_cycle(self, run_id: int, number: int, at: datetime, end_reason: str | None) -> None:
+        with self._pool.connection() as connection, connection.transaction():
+            connection.execute(
+                f"""UPDATE woodpecker_cycles SET finished_at = %s
+                    WHERE run_id = %s AND number = %s AND finished_at IS NULL AND run_id IN ({self.OWN_RUN})""",
+                (at, run_id, number, self._profile),
+            )
+            if end_reason:
+                connection.execute(
+                    """UPDATE woodpecker_runs SET finished_at = %s, end_reason = %s
+                       WHERE id = %s AND profile_id = %s AND finished_at IS NULL""",
+                    (at, end_reason, run_id, self._profile),
+                )
+
+    def cycle_results(self, run_id: int, cycle: int | None = None) -> list[CycleResult]:
+        rows = self._rows(
+            f"""SELECT run_id, cycle, puzzle_id, solved, hinted, seconds, at FROM woodpecker_results
+                WHERE run_id = %s AND (%s::smallint IS NULL OR cycle = %s) AND run_id IN ({self.OWN_RUN})
+                ORDER BY at, puzzle_id""",
+            (run_id, cycle, cycle, self._profile),
+        )
+        return [CycleResult(*row) for row in rows]
+
+    def add_cycle_result(self, result: CycleResult) -> bool:
+        rows = self._rows(
+            f"""INSERT INTO woodpecker_results (run_id, cycle, puzzle_id, solved, hinted, seconds, at)
+                SELECT %s, %s, %s, %s, %s, %s, %s WHERE %s IN ({self.OWN_RUN})
+                ON CONFLICT DO NOTHING RETURNING 1""",
+            (result.run_id, result.cycle, result.puzzle_id, result.solved, result.hinted, result.seconds, result.at,
+             result.run_id, self._profile),
+        )
+        return bool(rows)
 
 
 def puzzle_from_row(row: tuple) -> Puzzle:

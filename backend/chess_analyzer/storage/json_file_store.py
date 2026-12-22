@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from chess_analyzer.domain import Game, GameReview, Puzzle, PuzzleAttempt, PuzzleRating, Repertoire, TrainingResult
+from chess_analyzer.domain.woodpecker import Cycle, CycleResult, SetEntry, WoodpeckerRun, WoodpeckerSet
 from chess_analyzer.storage.memory_store import InMemoryProfileStore
 from chess_analyzer.storage.profile_store import move_from_json
 
@@ -61,6 +62,16 @@ class JsonFileProfileStore(InMemoryProfileStore):
                               for item in data.get("puzzle_attempts", [])]
             if data.get("puzzle_rating"):
                 self._puzzle_rating = PuzzleRating(**data["puzzle_rating"])
+            for item in data.get("woodpecker_runs", []):
+                run = WoodpeckerRun(**{**item, "started_at": datetime.fromisoformat(item["started_at"]),
+                                       "finished_at": optional_time(item["finished_at"])})
+                self._runs[run.id] = run
+            for item in data.get("woodpecker_cycles", []):
+                cycle = Cycle(**{**item, "started_at": datetime.fromisoformat(item["started_at"]),
+                                 "finished_at": optional_time(item["finished_at"])})
+                self._cycles[(cycle.run_id, cycle.number)] = cycle
+            self._cycle_results = [CycleResult(**{**item, "at": datetime.fromisoformat(item["at"])})
+                                   for item in data.get("woodpecker_results", [])]
         self._games_path = self._path.with_name(f"{self._path.stem}-games.json")
         if self._games_path.exists():
             for item in json.loads(self._games_path.read_text(encoding="utf-8")).get("games", []):
@@ -71,6 +82,11 @@ class JsonFileProfileStore(InMemoryProfileStore):
             for item in json.loads(self._puzzles_path.read_text(encoding="utf-8")).get("puzzles", []):
                 puzzle = Puzzle(**{**item, "moves": tuple(item["moves"]), "themes": tuple(item["themes"])})
                 self._puzzles[puzzle.id] = puzzle
+        self._sets_path = self._path.with_name(f"{self._path.stem}-woodpecker.json")
+        if self._sets_path.exists():
+            for item in json.loads(self._sets_path.read_text(encoding="utf-8")).get("sets", []):
+                entries = tuple(SetEntry(**entry) for entry in item["entries"])
+                self._woodpecker_sets[(item["id"], item["version"])] = WoodpeckerSet(**{**item, "entries": entries})
         self._reviews_dir = self._path.with_name(f"{self._path.stem}-reviews")
         for review_file in sorted(self._reviews_dir.glob("*.json")) if self._reviews_dir.is_dir() else []:
             review = review_from_json(json.loads(review_file.read_text(encoding="utf-8")))
@@ -126,6 +142,35 @@ class JsonFileProfileStore(InMemoryProfileStore):
         self._write()
         return attempt
 
+    def save_woodpecker_set(self, woodpecker_set: WoodpeckerSet) -> bool:
+        saved = super().save_woodpecker_set(woodpecker_set)
+        if saved:
+            write_json(self._sets_path, {"sets": [
+                {**asdict(item), "entries": [asdict(entry) for entry in item.entries]}
+                for item in self._woodpecker_sets.values()
+            ]})
+        return saved
+
+    def start_run(self, set_id: str, version: int, at: datetime, planned_days: int) -> WoodpeckerRun:
+        run = super().start_run(set_id, version, at, planned_days)
+        self._write()
+        return run
+
+    def add_cycle(self, run_id: int, number: int, planned_days: int, at: datetime) -> Cycle:
+        cycle = super().add_cycle(run_id, number, planned_days, at)
+        self._write()
+        return cycle
+
+    def close_cycle(self, run_id: int, number: int, at: datetime, end_reason: str | None) -> None:
+        super().close_cycle(run_id, number, at, end_reason)
+        self._write()
+
+    def add_cycle_result(self, result: CycleResult) -> bool:
+        added = super().add_cycle_result(result)
+        if added:
+            self._write()
+        return added
+
     def _write(self) -> None:
         data = {
             "settings": self._settings,
@@ -138,6 +183,11 @@ class JsonFileProfileStore(InMemoryProfileStore):
             ],
             "puzzle_rating": asdict(self._puzzle_rating) if self._puzzle_rating else None,
             "puzzle_attempts": [{**asdict(attempt), "at": attempt.at.isoformat()} for attempt in self._attempts],
+            "woodpecker_runs": [{**asdict(run), "started_at": run.started_at.isoformat(),
+                                 "finished_at": optional_iso(run.finished_at)} for run in self._runs.values()],
+            "woodpecker_cycles": [{**asdict(cycle), "started_at": cycle.started_at.isoformat(),
+                                   "finished_at": optional_iso(cycle.finished_at)} for cycle in self._cycles.values()],
+            "woodpecker_results": [{**asdict(result), "at": result.at.isoformat()} for result in self._cycle_results],
         }
         write_json(self._path, data)
 
@@ -147,3 +197,11 @@ def write_json(path: Path, data: dict[str, Any]) -> None:
     temporary = path.with_suffix(".tmp")
     temporary.write_text(json.dumps(data, indent=1), encoding="utf-8")
     os.replace(temporary, path)  # never leaves a half-written file
+
+
+def optional_time(value: str | None) -> datetime | None:
+    return datetime.fromisoformat(value) if value else None
+
+
+def optional_iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value else None

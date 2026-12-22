@@ -165,6 +165,10 @@ class ImportRequest(BaseModel):
     time_classes: list[str] = ["rapid"]
     limit: StrictInt | None = 25
     """10, 25, 50, 100, or null for every game (at most 2000)."""
+    opponent: str | None = Field(default=None, max_length=30)
+    """Only games against this player; the limit counts matching games."""
+    color: Literal["any", "white", "black"] = "any"
+    """Only games the importing player played with this color. Not for a pasted PGN."""
 
 
 class ReviewStatusResponse(BaseModel):
@@ -292,11 +296,14 @@ class LoadResponse(BaseModel):
 class PuzzleResponse(BaseModel):
     id: str
     fen: str
-    """Before the opponent's move: moves[0] is that move, played for the player."""
+    """With opponent_first, before the opponent's move (moves[0] is that move, played for the player);
+    without it, the player moves first."""
     moves: list[str]
     rating: int
+    """0 outside Lichess and own games: those puzzles have no rating."""
     themes: list[str]
-    source: Literal["lichess", "own"]
+    source: Literal["lichess", "own", "polgar", "famous"]
+    opponent_first: bool = True
 
 
 class PuzzleThemeResponse(BaseModel):
@@ -342,3 +349,82 @@ class PuzzleAttemptItem(BaseModel):
 class PuzzleAttemptsResponse(BaseModel):
     items: list[PuzzleAttemptItem]
     next: int | None
+
+
+class WoodpeckerSetResponse(BaseModel):
+    id: str
+    version: int
+    title: str
+    size: int
+    levels: dict[str, int]
+
+
+class WoodpeckerStartRequest(BaseModel):
+    set_id: str = Field(min_length=1, max_length=100)
+
+
+class WoodpeckerRunResponse(BaseModel):
+    id: int
+    set_id: str
+    set_version: int
+    started_at: datetime
+    finished_at: datetime | None
+    end_reason: Literal["empty_cycle", "completed"] | None
+
+
+class WoodpeckerCycleResponse(BaseModel):
+    number: int
+    planned_days: int
+    started_at: datetime
+    deadline: datetime
+    finished_at: datetime | None
+    total: int
+    done: int
+    solved: int
+    """Reached and solved without a hint."""
+    seconds: float
+
+
+class WoodpeckerStateResponse(BaseModel):
+    status: Literal["none", "solving", "resting", "finished"]
+    run: WoodpeckerRunResponse | None
+    cycle: WoodpeckerCycleResponse | None
+    daily_target: int | None
+    next_puzzle: PuzzleResponse | None
+
+
+class WoodpeckerResultRequest(BaseModel):
+    run_id: int
+    cycle: int = Field(ge=1)
+    puzzle_id: str = Field(min_length=1, max_length=100)
+    solved: bool
+    hinted: bool = False
+    seconds: float = Field(ge=0)
+
+
+class WoodpeckerResultResponse(BaseModel):
+    duplicate: bool
+    cycle: WoodpeckerCycleResponse | None
+    next_puzzle: PuzzleResponse | None
+
+
+class WoodpeckerCycleRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class WoodpeckerCycleStats(BaseModel):
+    number: int
+    started_at: datetime
+    finished_at: datetime | None
+    planned_days: int
+    actual_days: int | None
+    total: int
+    done: int
+    solved: int
+    accuracy: float | None
+    seconds: float
+    avg_seconds: float | None
+
+
+class WoodpeckerStatsResponse(BaseModel):
+    cycles: list[WoodpeckerCycleStats]

@@ -2,6 +2,7 @@ import re
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 
+from chess_analyzer.games.filters import ANY, COLORS, GameFilter
 from chess_analyzer.analysis import OpeningRecognizer
 from chess_analyzer.domain import Game
 from chess_analyzer.games import GameSource, read_games
@@ -41,15 +42,23 @@ class GameService:
         self._recognizer = recognizer
 
     def import_games(self, source: str, username: str | None, pgn: str | None, time_classes: list[str],
-                     limit: int | None) -> ImportResult:
+                     limit: int | None, opponent: str | None = None, color: str = ANY) -> ImportResult:
         if limit not in LIMITS:
             raise InvalidGameRequestError("Limit must be 10, 25, 50, 100 or empty for all")
+        opponent = (opponent or "").strip() or None
+        if opponent and not USERNAME.fullmatch(opponent):
+            raise InvalidGameRequestError("Give a valid opponent name")
+        if color not in COLORS:
+            raise InvalidGameRequestError(f"Color must be one of: {', '.join(COLORS)}")
+        if source == "pgn" and color != ANY:
+            raise InvalidGameRequestError("A pasted PGN has no player, so it cannot be filtered by color")
+        keep = GameFilter(opponent, color)
         count = limit or MAX_GAMES
         now = datetime.now(timezone.utc)
         if source == "pgn":
-            games = self._from_pgn(pgn, count, now)
+            games = self._from_pgn(pgn, count, now, keep)
         elif source in self._sources:
-            games = self._from_site(source, username, time_classes, count, now)
+            games = self._from_site(source, username, time_classes, count, now, keep)
         else:
             raise InvalidGameRequestError("Source must be chesscom, lichess or pgn")
         games = [self._named(game) for game in games]
@@ -71,25 +80,26 @@ class GameService:
         for source in self._sources.values():
             source.close()
 
-    def _from_pgn(self, pgn: str | None, count: int, now: datetime) -> list[Game]:
+    def _from_pgn(self, pgn: str | None, count: int, now: datetime, keep: GameFilter) -> list[Game]:
         if not pgn or not pgn.strip():
             raise InvalidGameRequestError("Paste a PGN to import")
         if len(pgn.encode("utf-8")) > MAX_PGN_BYTES:
             raise InvalidGameRequestError("The PGN is larger than 2 MB")
-        parsed = read_games(pgn, count)
+        parsed = read_games(pgn, MAX_GAMES if keep.opponent else count)
         if not parsed:
             raise InvalidGameRequestError("No standard chess game with legal moves was found in the PGN")
-        return [build_game(game, "pgn", pgn_source_id(game), now) for game in parsed]
+        games = [build_game(game, "pgn", pgn_source_id(game), now) for game in parsed]
+        return [game for game in games if keep.matches(game)][:count]
 
     def _from_site(self, source: str, username: str | None, time_classes: list[str], count: int,
-                   now: datetime) -> list[Game]:
+                   now: datetime, keep: GameFilter) -> list[Game]:
         site = self._sources[source]
         if not username or not USERNAME.fullmatch(username):
             raise InvalidGameRequestError("Give a valid username")
         chosen = set(time_classes)
         if not chosen or not chosen <= set(site.time_classes):
             raise InvalidGameRequestError(f"Time classes must be some of: {', '.join(site.time_classes)}")
-        return site.fetch(username, chosen, count, now)
+        return site.fetch(username, chosen, count, now, keep)
 
     def _named(self, game: Game) -> Game:
         """The opening name from our catalog, so it matches the rest of the app."""

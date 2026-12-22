@@ -5,8 +5,10 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from chess_analyzer.domain import Game, GameReview, Puzzle, PuzzleAttempt, PuzzleRating, Repertoire, TrainingResult
+from chess_analyzer.domain.puzzle import CATALOG_SOURCES
 from chess_analyzer.domain.review import QUEUED, RUNNING
-from chess_analyzer.storage.profile_store import ProfileStore
+from chess_analyzer.domain.woodpecker import Cycle, CycleResult, WoodpeckerRun, WoodpeckerSet
+from chess_analyzer.storage.profile_store import ActiveRunError, CycleExistsError, ProfileStore
 
 
 class InMemoryProfileStore(ProfileStore):
@@ -25,6 +27,10 @@ class InMemoryProfileStore(ProfileStore):
         self._puzzles: dict[str, Puzzle] = {}
         self._attempts: list[PuzzleAttempt] = []
         self._puzzle_rating: PuzzleRating | None = None
+        self._woodpecker_sets: dict[tuple[str, int], WoodpeckerSet] = {}
+        self._runs: dict[int, WoodpeckerRun] = {}
+        self._cycles: dict[tuple[int, int], Cycle] = {}
+        self._cycle_results: list[CycleResult] = []
 
     def settings(self) -> dict[str, Any] | None:
         return self._settings
@@ -139,7 +145,8 @@ class InMemoryProfileStore(ProfileStore):
         return len(self._puzzles)
 
     def theme_counts(self) -> dict[str, int]:
-        return dict(Counter(theme for puzzle in self._puzzles.values() for theme in puzzle.themes))
+        return dict(Counter(theme for puzzle in self._puzzles.values() if puzzle.source in CATALOG_SOURCES
+                            for theme in puzzle.themes))
 
     def find_puzzle(self, rating_min: int, rating_max: int, themes: list[str], failed: bool) -> Puzzle | None:
         if failed:
@@ -150,7 +157,8 @@ class InMemoryProfileStore(ProfileStore):
             ids = [puzzle_id for puzzle_id in self._puzzles if puzzle_id not in tried]
         wanted = set(themes)
         found = [self._puzzles[puzzle_id] for puzzle_id in ids
-                 if rating_min <= self._puzzles[puzzle_id].rating <= rating_max
+                 if self._puzzles[puzzle_id].source in CATALOG_SOURCES
+                 and rating_min <= self._puzzles[puzzle_id].rating <= rating_max
                  and (not wanted or wanted & set(self._puzzles[puzzle_id].themes))]
         return random.choice(found) if found else None
 
@@ -179,3 +187,59 @@ class InMemoryProfileStore(ProfileStore):
                 tried, solved = scores.get(theme, (0, 0))
                 scores[theme] = (tried + 1, solved + attempt.solved)
         return scores
+
+    def save_woodpecker_set(self, woodpecker_set: WoodpeckerSet) -> bool:
+        key = (woodpecker_set.id, woodpecker_set.version)
+        if key in self._woodpecker_sets:
+            return False
+        missing = [entry.puzzle_id for entry in woodpecker_set.entries if entry.puzzle_id not in self._puzzles]
+        if missing:
+            raise KeyError(f"Not in the catalog: {missing[:5]}")
+        self._woodpecker_sets[key] = woodpecker_set
+        return True
+
+    def woodpecker_sets(self) -> list[WoodpeckerSet]:
+        return list(self._woodpecker_sets.values())
+
+    def woodpecker_set(self, set_id: str, version: int) -> WoodpeckerSet | None:
+        return self._woodpecker_sets.get((set_id, version))
+
+    def start_run(self, set_id: str, version: int, at: datetime, planned_days: int) -> WoodpeckerRun:
+        if any(not run.finished for run in self._runs.values()):
+            raise ActiveRunError("An unfinished Woodpecker run exists")
+        run = WoodpeckerRun(max(self._runs, default=0) + 1, set_id, version, at)
+        self._runs[run.id] = run
+        self._cycles[(run.id, 1)] = Cycle(run.id, 1, planned_days, at)
+        return run
+
+    def latest_run(self) -> WoodpeckerRun | None:
+        return self._runs[max(self._runs)] if self._runs else None
+
+    def woodpecker_run(self, run_id: int) -> WoodpeckerRun | None:
+        return self._runs.get(run_id)
+
+    def cycles(self, run_id: int) -> list[Cycle]:
+        return sorted((cycle for (run, _), cycle in self._cycles.items() if run == run_id), key=lambda c: c.number)
+
+    def add_cycle(self, run_id: int, number: int, planned_days: int, at: datetime) -> Cycle:
+        if (run_id, number) in self._cycles:
+            raise CycleExistsError(f"Cycle {number} of run {run_id} exists")
+        cycle = Cycle(run_id, number, planned_days, at)
+        self._cycles[(run_id, number)] = cycle
+        return cycle
+
+    def close_cycle(self, run_id: int, number: int, at: datetime, end_reason: str | None) -> None:
+        self._cycles[(run_id, number)] = replace(self._cycles[(run_id, number)], finished_at=at)
+        if end_reason:
+            self._runs[run_id] = replace(self._runs[run_id], finished_at=at, end_reason=end_reason)
+
+    def cycle_results(self, run_id: int, cycle: int | None = None) -> list[CycleResult]:
+        return [result for result in self._cycle_results
+                if result.run_id == run_id and (cycle is None or result.cycle == cycle)]
+
+    def add_cycle_result(self, result: CycleResult) -> bool:
+        if any((r.run_id, r.cycle, r.puzzle_id) == (result.run_id, result.cycle, result.puzzle_id)
+               for r in self._cycle_results):
+            return False
+        self._cycle_results.append(result)
+        return True

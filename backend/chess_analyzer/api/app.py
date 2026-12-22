@@ -57,6 +57,16 @@ from chess_analyzer.api.models import (
     StartResponse,
     StatsResponse,
     TreeMoveResponse,
+    WoodpeckerCycleRequest,
+    WoodpeckerCycleResponse,
+    WoodpeckerCycleStats,
+    WoodpeckerResultRequest,
+    WoodpeckerResultResponse,
+    WoodpeckerRunResponse,
+    WoodpeckerSetResponse,
+    WoodpeckerStartRequest,
+    WoodpeckerStateResponse,
+    WoodpeckerStatsResponse,
 )
 from chess_analyzer.domain import Game, Puzzle, Repertoire, UnknownLineError
 from chess_analyzer.explorer import ExplorerUnavailableError
@@ -73,7 +83,11 @@ from chess_analyzer.services import (
     UnknownRepertoireError,
     UnknownReviewError,
     UnknownSessionError,
+    UnknownWoodpeckerError,
+    WoodpeckerConflictError,
+    WoodpeckerState,
 )
+from chess_analyzer.services.woodpecker_service import CycleProgress
 
 
 @asynccontextmanager
@@ -95,6 +109,7 @@ game = create_game_api()
 @app.exception_handler(UnknownPlayerError)
 @app.exception_handler(UnknownReviewError)
 @app.exception_handler(UnknownPuzzleError)
+@app.exception_handler(UnknownWoodpeckerError)
 async def not_found(request: Request, error: KeyError) -> JSONResponse:
     return JSONResponse(status_code=404, content={"detail": error.args[0]})
 
@@ -114,6 +129,7 @@ async def unavailable(
 
 
 @app.exception_handler(AnalysisSupersededError)
+@app.exception_handler(WoodpeckerConflictError)
 async def superseded(request: Request, error: AnalysisSupersededError) -> JSONResponse:
     return JSONResponse(status_code=409, content={"detail": str(error)})
 
@@ -275,7 +291,8 @@ def game_fields(game: Game, state: ReviewState | None) -> dict[str, Any]:
 @app.post("/api/games/import")
 def import_games(body: ImportRequest) -> ImportResponse:
     # A plain def: FastAPI runs it in a worker thread while the site answers.
-    result = game.import_games(body.source, body.username, body.pgn, body.time_classes, body.limit)
+    result = game.import_games(body.source, body.username, body.pgn, body.time_classes, body.limit,
+                               body.opponent, body.color)
     return ImportResponse(imported=result.imported, skipped=result.skipped, games=summaries(result.games))
 
 
@@ -361,7 +378,7 @@ async def delete_repertoire(repertoire_id: str) -> Response:
 
 def puzzle_response(puzzle: Puzzle) -> PuzzleResponse:
     return PuzzleResponse(id=puzzle.id, fen=puzzle.fen, moves=list(puzzle.moves), rating=puzzle.rating,
-                          themes=list(puzzle.themes), source=puzzle.source)
+                          themes=list(puzzle.themes), source=puzzle.source, opponent_first=puzzle.opponent_first)
 
 
 # Plain defs: FastAPI runs them in a worker thread while the database (or Lichess) answers.
@@ -398,6 +415,67 @@ def add_puzzle_attempt(puzzle_id: str, body: PuzzleAttemptRequest) -> PuzzleAtte
     attempt = game.add_puzzle_attempt(puzzle_id, body.solved, body.seconds, body.hinted)
     return PuzzleAttemptResponse(rating_before=round(attempt.rating_before),
                                  rating_after=round(attempt.rating_after), delta=attempt.delta)
+
+
+def cycle_response(progress: CycleProgress | None) -> WoodpeckerCycleResponse | None:
+    if progress is None:
+        return None
+    cycle = progress.cycle
+    return WoodpeckerCycleResponse(number=cycle.number, planned_days=cycle.planned_days, started_at=cycle.started_at,
+                                   deadline=cycle.deadline, finished_at=cycle.finished_at, total=progress.total,
+                                   done=progress.done, solved=progress.solved, seconds=progress.seconds)
+
+
+def woodpecker_response(state: WoodpeckerState) -> WoodpeckerStateResponse:
+    run = state.run
+    return WoodpeckerStateResponse(
+        status=state.status,
+        run=WoodpeckerRunResponse(**asdict(run)) if run else None,
+        cycle=cycle_response(state.progress),
+        daily_target=state.daily_target,
+        next_puzzle=puzzle_response(state.next_puzzle) if state.next_puzzle else None,
+    )
+
+
+@app.get("/api/woodpecker/sets")
+def woodpecker_sets() -> list[WoodpeckerSetResponse]:
+    return [WoodpeckerSetResponse(id=item.id, version=item.version, title=item.title, size=item.size,
+                                  levels=item.levels()) for item in game.woodpecker_sets()]
+
+
+@app.post("/api/woodpecker/runs")
+def start_woodpecker(body: WoodpeckerStartRequest) -> WoodpeckerStateResponse:
+    return woodpecker_response(game.start_woodpecker(body.set_id))
+
+
+@app.get("/api/woodpecker/runs/current")
+def woodpecker_state() -> WoodpeckerStateResponse:
+    return woodpecker_response(game.woodpecker_state())
+
+
+@app.post("/api/woodpecker/runs/current/results")
+def add_woodpecker_result(body: WoodpeckerResultRequest) -> WoodpeckerResultResponse:
+    duplicate, state = game.add_woodpecker_result(body.run_id, body.cycle, body.puzzle_id, body.solved, body.hinted,
+                                                  body.seconds)
+    return WoodpeckerResultResponse(duplicate=duplicate, cycle=cycle_response(state.progress),
+                                    next_puzzle=puzzle_response(state.next_puzzle) if state.next_puzzle else None)
+
+
+@app.post("/api/woodpecker/runs/current/cycles")
+def next_woodpecker_cycle(body: WoodpeckerCycleRequest | None = None) -> WoodpeckerStateResponse:
+    return woodpecker_response(game.next_woodpecker_cycle())
+
+
+@app.get("/api/woodpecker/runs/{run_id}/stats")
+def woodpecker_stats(run_id: int) -> WoodpeckerStatsResponse:
+    return WoodpeckerStatsResponse(cycles=[
+        WoodpeckerCycleStats(**{k: v for k, v in asdict(item.progress).items() if k not in ("cycle", "last_at")},
+                             number=item.progress.cycle.number, started_at=item.progress.cycle.started_at,
+                             finished_at=item.progress.cycle.finished_at,
+                             planned_days=item.progress.cycle.planned_days, actual_days=item.actual_days,
+                             accuracy=item.accuracy, avg_seconds=item.avg_seconds)
+        for item in game.woodpecker_stats(run_id)
+    ])
 
 
 # The Docker image puts the frontend build next to the package; plain uvicorn has none and skips this.

@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from dataclasses import fields
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from chess_analyzer.domain import (
@@ -14,6 +14,7 @@ from chess_analyzer.domain import (
     Score,
     TrainingResult,
 )
+from chess_analyzer.domain.woodpecker import Cycle, CycleResult, WoodpeckerRun, WoodpeckerSet
 
 LOCAL_PROFILE = "local"
 MOVE_FIELDS = {field.name for field in fields(ReviewedMove)}
@@ -183,7 +184,63 @@ class PuzzleStore(ABC):
         """Per theme: attempts and solved attempts of the profile."""
 
 
-class ProfileStore(SettingsStore, FavoriteStore, ResultStore, RepertoireStore, GameStore, ReviewStore, PuzzleStore):
+class ActiveRunError(Exception):
+    """The profile already has an unfinished Woodpecker run."""
+
+
+class CycleExistsError(Exception):
+    """That cycle of the run is saved already (two starts at once)."""
+
+
+class WoodpeckerStore(ABC):
+    """Woodpecker sets, shared by every profile, and the profile's runs, cycles and results.
+    Times come from the caller, so a store never reads the clock."""
+
+    @abstractmethod
+    def save_woodpecker_set(self, woodpecker_set: WoodpeckerSet) -> bool:
+        """Saves a new set version with its entries; the puzzles must be in the catalog already.
+        False when that id and version exist: a saved version never changes."""
+
+    @abstractmethod
+    def woodpecker_sets(self) -> list[WoodpeckerSet]:
+        """Every saved version, oldest first."""
+
+    @abstractmethod
+    def woodpecker_set(self, set_id: str, version: int) -> WoodpeckerSet | None: ...
+
+    @abstractmethod
+    def start_run(self, set_id: str, version: int, at: datetime, planned_days: int) -> WoodpeckerRun:
+        """Saves a run and its first cycle in one step. ActiveRunError when an unfinished run exists."""
+
+    @abstractmethod
+    def latest_run(self) -> WoodpeckerRun | None: ...
+
+    @abstractmethod
+    def woodpecker_run(self, run_id: int) -> WoodpeckerRun | None: ...
+
+    @abstractmethod
+    def cycles(self, run_id: int) -> list[Cycle]:
+        """Oldest first."""
+
+    @abstractmethod
+    def add_cycle(self, run_id: int, number: int, planned_days: int, at: datetime) -> Cycle:
+        """CycleExistsError when that cycle is saved already."""
+
+    @abstractmethod
+    def close_cycle(self, run_id: int, number: int, at: datetime, end_reason: str | None) -> None:
+        """Closes the cycle; with an end_reason also finishes the run, in the same step."""
+
+    @abstractmethod
+    def cycle_results(self, run_id: int, cycle: int | None = None) -> list[CycleResult]:
+        """In the order they came; one cycle's, or the whole run's."""
+
+    @abstractmethod
+    def add_cycle_result(self, result: CycleResult) -> bool:
+        """False, and nothing saved, when that run, cycle and puzzle has a result already."""
+
+
+class ProfileStore(SettingsStore, FavoriteStore, ResultStore, RepertoireStore, GameStore, ReviewStore, PuzzleStore,
+                   WoodpeckerStore):
     """Everything saved for one profile. Code that needs only one part asks for the smaller store."""
 
     def close(self) -> None:

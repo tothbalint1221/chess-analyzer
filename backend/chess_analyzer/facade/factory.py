@@ -20,9 +20,11 @@ from chess_analyzer.services import (
     RepertoireService,
     ReviewService,
     TrainingService,
+    WoodpeckerService,
 )
 from chess_analyzer.storage import JsonFileProfileStore, ProfileStore
 from chess_analyzer.training import BookBot
+from chess_analyzer.woodpecker import HalvingSchedule
 
 
 def create_profile_store() -> ProfileStore:
@@ -62,4 +64,5 @@ def create_game_api(
         # Its own engine process: a game review must not stop the analysis page's engine, or the other way round.
         ReviewService(store, store, review_engine or create_engine(), recognizer),
         PuzzleService(store, lichess_puzzles or LichessPuzzles()),
+        WoodpeckerService(store, store, HalvingSchedule()),
     )

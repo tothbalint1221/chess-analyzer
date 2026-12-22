@@ -144,6 +144,20 @@ test('import defaults to Rapid, review a mistake and explore the best move witho
     list.mockResolvedValue({ games: [game], total: 1 })
     await act(async () => { container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
     expect(request).toHaveBeenCalledWith({ source: 'chesscom', username: 'Alice', time_classes: ['rapid'], limit: 10 })
+    const form = container.querySelector('form')!
+    const opponent = form.querySelector<HTMLInputElement>('details input')!
+    const color = form.querySelector<HTMLSelectElement>('details select')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(opponent, ' Bob ')
+      opponent.dispatchEvent(new Event('input', { bubbles: true }))
+      color.value = 'black'
+      color.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    request.mockResolvedValueOnce({ imported: 0, skipped: 0, games: [] })
+    await act(async () => { form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
+    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ opponent: 'Bob', color: 'black' }))
+    expect(container.textContent).toContain('No matching games found for Alice on Chess.com')
+    await act(async () => { form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
     await click('Open game')
     await click('Review game')
     expect(api.reviewGame).toHaveBeenCalledWith(game.id, expect.objectContaining({ rules: 'lichess' }))

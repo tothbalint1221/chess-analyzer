@@ -13,6 +13,10 @@
   border-radius: 8px; padding: 10px; min-width: 0; width: 100%; font-weight: 400;
 }
 .game-import textarea { resize: vertical; font-family: monospace }
+.import-filters { border-top: 1px solid var(--border); padding-top: 14px }
+.import-filters summary { cursor: pointer; font-size: 14px; font-weight: 600 }
+.import-filters summary:hover, .import-filters small { color: var(--link) }
+.import-filters label { margin-top: 12px }
 .game-sources, .game-speeds, .game-nav, .game-pagination { display: flex; gap: 6px }
 .game-sources { background: var(--input); border-radius: 9px; padding: 4px; gap: 2px }
 .game-sources button, .game-speeds button { padding: 8px 6px; font-size: 13px; flex: auto }

@@ -2,7 +2,7 @@ import type { Color } from './types'
 
 export type OnlineSource = 'chesscom' | 'lichess'
 export type GameImport = { source: 'pgn'; pgn: string; limit: number | null }
-  | { source: OnlineSource; username: string; time_classes: string[]; limit: number | null }
+  | { source: OnlineSource; username: string; time_classes: string[]; limit: number | null; opponent?: string; color?: Color }
 export interface ReviewOptions {
   depth: number
   rules: OnlineSource

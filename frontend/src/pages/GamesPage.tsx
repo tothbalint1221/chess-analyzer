@@ -90,8 +90,8 @@ export function GamesPage({ api, settings, onAnalyze, navigation, active = true 
   return <section className="games-page">
     <div className="heading"><h1>Games</h1></div>
     <div className="games-library">
-      <GameImportForm api={api} onImport={result => {
-        setNotice(result.imported + ' imported · ' + result.skipped + ' skipped')
+      <GameImportForm api={api} onImport={(result, message) => {
+        setNotice(message)
         setLatest(result.games[0])
         refresh(0)
       }}/>

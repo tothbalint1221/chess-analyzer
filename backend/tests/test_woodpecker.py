@@ -98,7 +98,7 @@ def test_loading_a_set_twice_keeps_catalog_puzzles_and_woodpecker_puzzles_stay_o
 def test_the_api_runs_a_cycle(tmp_path, monkeypatch):
     store = InMemoryProfileStore()
     load_set(store, selection(tmp_path, ("polgar", "1"), ("polgar", "2")))
-    monkeypatch.setattr(api, "game", create_game_api(store=store))
+    monkeypatch.setattr(api.app.state, "game", create_game_api(store=store))
     client = TestClient(api.app)
 
     assert client.get("/api/woodpecker/runs/current").json()["status"] == "none"

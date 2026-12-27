@@ -73,3 +73,47 @@ def test_finished_runs_release_boards_and_keep_their_final_responses():
     assert len(store.results()) == 1
     with pytest.raises(UnknownSessionError):
         service.hint(active.session_id[:8] + played.session_id[8:])
+
+
+class _FailingStore(InMemoryProfileStore):
+    """Fails the first save, like a database connection that just dropped."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.failures = 1
+
+    def add_result(self, result):
+        if self.failures:
+            self.failures -= 1
+            raise ConnectionError("database unavailable")
+        super().add_result(result)
+
+
+def test_a_failed_save_keeps_the_run_and_sending_the_last_move_again_saves_it_once():
+    store = _FailingStore()
+    service = TrainingService(JsonOpeningRepository(), BookBot(), store)
+    start = service.start("french", "winawer", "white", 2)
+
+    with pytest.raises(ConnectionError):
+        service.move(start.session_id, "e2e4")
+    retried = service.move(start.session_id, "e2e4")
+
+    assert retried.done and retried.bot_move == "e7e6"
+    assert len(store.results()) == 1
+    with pytest.raises(ValueError, match="already done"):
+        service.move(start.session_id, "e2e4")
+
+
+def test_idle_sessions_are_dropped_when_a_new_one_starts():
+    now = [0.0]
+    service = TrainingService(JsonOpeningRepository(), BookBot(), clock=lambda: now[0])
+    idle = service.start("french", "winawer", "white", 6)
+    busy = service.start("french", "winawer", "white", 6)
+    now[0] = 60 * 60
+    service.hint(busy.session_id)
+    now[0] = 2 * 60 * 60 + 1
+
+    service.start("french", "winawer", "white", 6)
+
+    assert idle.session_id not in service._sessions and busy.session_id in service._sessions
+    assert service.hint(idle.session_id) is None

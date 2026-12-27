@@ -59,3 +59,20 @@ def test_api_saves_profile_and_one_result_per_finished_run():
 
     [line] = [item for item in client.get("/api/stats").json()["lines"] if item["line_id"] == ADVANCE]
     assert (line["attempts"], line["clean"], line["streak"], line["checked"]) == (1, 0, 0, False)
+
+
+def test_the_json_store_keeps_every_change_when_threads_write_at_once(tmp_path):
+    """The review worker and the request threads share one local store."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from chess_analyzer.storage import JsonFileProfileStore
+
+    path = tmp_path / "profile.json"
+    store = JsonFileProfileStore(path)
+    keys = [f"opening:test-{number}" for number in range(200)]
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(store.add_favorite, keys))
+
+    assert sorted(store.favorites()) == sorted(keys)
+    assert sorted(JsonFileProfileStore(path).favorites()) == sorted(keys)

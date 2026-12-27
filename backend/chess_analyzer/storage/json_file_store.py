@@ -9,6 +9,7 @@ from chess_analyzer.domain import Game, GameReview, Puzzle, PuzzleAttempt, Puzzl
 from chess_analyzer.domain.woodpecker import Cycle, CycleResult, SetEntry, WoodpeckerRun, WoodpeckerSet
 from chess_analyzer.storage.memory_store import InMemoryProfileStore
 from chess_analyzer.storage.profile_store import move_from_json
+from chess_analyzer.locking import synchronized
 
 DEFAULT_PROFILE_FILE = Path(__file__).resolve().parents[2] / ".local" / "profile.json"
 
@@ -35,6 +36,7 @@ def review_from_json(item: dict[str, Any]) -> GameReview:
                          "updated_at": datetime.fromisoformat(item["updated_at"])})
 
 
+@synchronized
 class JsonFileProfileStore(InMemoryProfileStore):
     """The local profile in one JSON file, used when the app runs without a database.
     Reads the file once, rewrites it after every change. Imported games go to a second file

@@ -9,8 +9,10 @@ from chess_analyzer.domain.puzzle import CATALOG_SOURCES
 from chess_analyzer.domain.review import QUEUED, RUNNING
 from chess_analyzer.domain.woodpecker import Cycle, CycleResult, WoodpeckerRun, WoodpeckerSet
 from chess_analyzer.storage.profile_store import ActiveRunError, CycleExistsError, ProfileStore
+from chess_analyzer.locking import synchronized
 
 
+@synchronized
 class InMemoryProfileStore(ProfileStore):
     """Keeps nothing after a restart. For tests."""
 

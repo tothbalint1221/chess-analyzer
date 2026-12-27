@@ -1,4 +1,5 @@
 import os
+from contextlib import ExitStack
 from pathlib import Path
 
 from chess_analyzer.analysis import Engine, OpeningRecognizer
@@ -47,22 +48,51 @@ def create_game_api(
     review_engine: Engine | None = None,
     lichess_puzzles: LichessPuzzles | None = None,
 ) -> GameApi:
-    """Builds the GameApi with today's parts. A new part (explorer bot, accounts, ...) is a change here only."""
-    catalog = LichessTsvOpeningRepository()
-    store = store or create_profile_store()
-    recognizer = OpeningRecognizer(catalog)  # names positions from the catalog only, never from a repertoire
-    openings = CompositeOpeningRepository(catalog, RepertoireOpeningRepository(store, recognizer))
-    return GameApi(
-        OpeningService(openings),
-        TrainingService(openings, BookBot(), store),
-        ProfileService(store),
-        AnalysisService(recognizer, engine or create_engine()),
-        RepertoireService(store, store),
-        ExplorerService(explorer or create_masters_explorer()),
-        GameService(store, sources or {"chesscom": ChessComSource(), "lichess": LichessSource(find_token())},
-                    recognizer),
-        # Its own engine process: a game review must not stop the analysis page's engine, or the other way round.
-        ReviewService(store, store, review_engine or create_engine(), recognizer),
-        PuzzleService(store, lichess_puzzles or LichessPuzzles()),
-        WoodpeckerService(store, store, HalvingSchedule()),
-    )
+    """Builds the GameApi with today's parts. A new part (explorer bot, accounts, ...) is a change here only.
+    If building fails halfway, everything this function opened is closed again. What the caller passed
+    in stays the caller's to close, except a review engine already handed to the review worker."""
+    with ExitStack() as opened:
+        catalog = LichessTsvOpeningRepository()
+        if store is None:
+            store = create_profile_store()
+            opened.callback(store.close)
+        recognizer = OpeningRecognizer(catalog)  # names positions from the catalog only, never from a repertoire
+        openings = CompositeOpeningRepository(catalog, RepertoireOpeningRepository(store, recognizer))
+        if engine is None:
+            engine = create_engine()
+            opened.callback(engine.close)
+        if explorer is None:
+            explorer = create_masters_explorer()
+            opened.callback(explorer.close)
+        if sources is None:
+            chesscom = ChessComSource()
+            opened.callback(chesscom.close)
+            lichess = LichessSource(find_token())
+            opened.callback(lichess.close)
+            sources = {"chesscom": chesscom, "lichess": lichess}
+        if lichess_puzzles is None:
+            lichess_puzzles = LichessPuzzles()
+            opened.callback(lichess_puzzles.close)
+        # Until the worker takes ownership, only clean up engines created here.
+        with ExitStack() as pending:
+            if review_engine is None:
+                review_engine = create_engine()
+                pending.callback(review_engine.close)
+            reviews = ReviewService(store, store, review_engine, recognizer)
+            opened.callback(reviews.close)
+            pending.pop_all()
+        api = GameApi(
+            OpeningService(openings),
+            TrainingService(openings, BookBot(), store),
+            ProfileService(store, store, store),
+            AnalysisService(recognizer, engine),
+            RepertoireService(store, store),
+            ExplorerService(explorer),
+            GameService(store, sources, recognizer),
+            reviews,
+            PuzzleService(store, lichess_puzzles),
+            WoodpeckerService(store, store, HalvingSchedule()),
+            close_storage=store.close,
+        )
+        opened.pop_all()  # built: from now on GameApi.close frees them
+        return api

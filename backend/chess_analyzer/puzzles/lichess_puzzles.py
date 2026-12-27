@@ -42,6 +42,9 @@ class LichessPuzzles:
     def __init__(self, client: httpx.Client | None = None) -> None:
         self._client = client or httpx.Client(timeout=TIMEOUT_SECONDS, headers={"User-Agent": "chess-analyzer"})
 
+    def close(self) -> None:
+        self._client.close()
+
     def batch(self, rating_min: int, rating_max: int, themes: list[str]) -> list[Puzzle]:
         """Up to BATCH_SIZE puzzles of one of the themes (Lichess filters by one) near the range.
         Empty when Lichess does not answer: the catalog is the main source, this only adds to it."""

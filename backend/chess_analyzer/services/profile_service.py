@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from chess_analyzer.domain import LineStats, summarize
-from chess_analyzer.storage import LOCAL_PROFILE, ProfileStore, check_favorite_key
+from chess_analyzer.storage import LOCAL_PROFILE, FavoriteStore, ResultStore, SettingsStore, check_favorite_key
 
 
 @dataclass(frozen=True)
@@ -14,28 +14,28 @@ class Profile:
 
 
 class ProfileService:
-    """The local profile: settings, favorites and the statistics of its training runs."""
+    """The local profile: settings, favorites and the statistics of its training runs.
+    It only reads and writes them; closing the storage is the GameApi's job."""
 
-    def __init__(self, store: ProfileStore) -> None:
-        self._store = store
+    def __init__(self, settings: SettingsStore, favorites: FavoriteStore, results: ResultStore) -> None:
+        self._settings = settings
+        self._favorites = favorites
+        self._results = results
 
     def profile(self) -> Profile:
-        return Profile(LOCAL_PROFILE, "Local profile", self._store.settings(), self._store.favorites())
+        return Profile(LOCAL_PROFILE, "Local profile", self._settings.settings(), self._favorites.favorites())
 
     def save_settings(self, settings: dict[str, Any]) -> dict[str, Any]:
-        self._store.save_settings(settings)
+        self._settings.save_settings(settings)
         return settings
 
     def add_favorite(self, key: str) -> None:
         check_favorite_key(key)
-        self._store.add_favorite(key)
+        self._favorites.add_favorite(key)
 
     def remove_favorite(self, key: str) -> None:
         check_favorite_key(key)
-        self._store.remove_favorite(key)
+        self._favorites.remove_favorite(key)
 
     def stats(self) -> list[LineStats]:
-        return summarize(self._store.results())
-
-    def close(self) -> None:
-        self._store.close()
+        return summarize(self._results.results())

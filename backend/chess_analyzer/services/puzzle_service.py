@@ -38,6 +38,10 @@ class PuzzleService:
         self._lichess = lichess
         self._theme_counts: dict[str, int] | None = None
 
+    def close(self) -> None:
+        if self._lichess is not None:
+            self._lichess.close()
+
     def rating(self) -> PuzzleRating:
         return self._store.puzzle_rating() or PuzzleRating()
 

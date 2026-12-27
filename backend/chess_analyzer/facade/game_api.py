@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from typing import Any
 
 from chess_analyzer.analysis import AnalysisTree
@@ -55,6 +56,7 @@ class GameApi:
         reviews: ReviewService,
         puzzles: PuzzleService,
         woodpecker: WoodpeckerService,
+        close_storage: Callable[[], None] = lambda: None,
     ) -> None:
         self._openings = openings
         self._training = training
@@ -66,6 +68,7 @@ class GameApi:
         self._reviews = reviews
         self._puzzles = puzzles
         self._woodpecker = woodpecker
+        self._close_storage = close_storage
 
     def openings(self) -> list[Opening]:
         return self._openings.all()
@@ -190,11 +193,15 @@ class GameApi:
         return self._woodpecker.stats(run_id)
 
     def close(self) -> None:
-        """Frees the engine process and the network and database connections when the server stops."""
-        try:
-            self._reviews.close()
-            self._analysis.close()
-            self._explorer.close()
-            self._games.close()
-        finally:
-            self._profile.close()
+        """Frees the engine process and the network and database connections when the server stops.
+        One part failing to close does not keep the others open; the first failure is raised at the end.
+        The reviews go first, as their worker uses the database, which closes last."""
+        failure: Exception | None = None
+        for close in (self._reviews.close, self._analysis.close, self._explorer.close, self._games.close,
+                      self._puzzles.close, self._close_storage):
+            try:
+                close()
+            except Exception as error:
+                failure = failure or error
+        if failure is not None:
+            raise failure

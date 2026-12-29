@@ -107,7 +107,7 @@ export function SettingsPage({ settings, update }: Props) {
               onClick={() => update({ pieces })}>{pieces}</button>)}</div>
         </fieldset>
         <div className="preview">
-          <Board settings={settings} orientation="white" lastMove="e2e4" hint="e7e6"
+          <Board resizable={false} settings={settings} orientation="white" lastMove="e2e4" hint="e7e6"
             fen="rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1" />
         </div>
         {(Object.keys(switches) as Array<keyof typeof switches>).map(key =>

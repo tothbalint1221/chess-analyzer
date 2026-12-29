@@ -161,12 +161,14 @@ test('editing a PGN side line preserves its moves, comment and cursor', async ()
     })
     await click('Load')
     await click('d4')
+    // Chessground redraws on the next frame and recycles hidden square elements.
+    const highlights = () => [...container.querySelectorAll<HTMLElement>('.analysis .last-move')]
+      .filter(square => square.style.display !== 'none')
+    await vi.waitFor(() => expect(highlights()).toHaveLength(2))
     await click('Openings')
     await click('Analysis')
     expect(container.querySelector('.analysis-menu')).not.toBeNull()
-    // Chessground recycles hidden square elements between positions.
-    expect([...container.querySelectorAll<HTMLElement>('.analysis .last-move')]
-      .filter(square => square.style.display !== 'none')).toHaveLength(0)
+    await vi.waitFor(() => expect(highlights()).toHaveLength(0))
     await click('Resume analysis')
     expect(container.querySelector('.move[aria-current=true]')?.textContent).toBe('d4')
     await click('Back')

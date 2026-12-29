@@ -1,3 +1,4 @@
+import { BoardResize } from './BoardResize'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { createGround } from './createGround'
 import { AnnotationLayer } from './AnnotationLayer'
@@ -12,6 +13,7 @@ import { classicPieces } from './classicPieces'
 import { PromotionMenu } from './PromotionMenu'
 
 interface BoardProps {
+  resizable?: boolean
   settings: Settings
   hint?: string
   highlightPiece?: Key
@@ -21,7 +23,7 @@ interface BoardProps {
   onMove?: (uci: string, animationEnd: number) => void
 }
 
-export function Board({ settings, hint, highlightPiece, fen = DEFAULT_POSITION, orientation, lastMove, onMove }: BoardProps) {
+export function Board({ resizable = true, settings, hint, highlightPiece, fen = DEFAULT_POSITION, orientation, lastMove, onMove }: BoardProps) {
   const element = useRef<HTMLDivElement>(null)
   const ground = useRef<ReturnType<typeof createGround> | null>(null)
   const [promotion, setPromotion] = useState<string>()
@@ -91,6 +93,7 @@ export function Board({ settings, hint, highlightPiece, fen = DEFAULT_POSITION, 
 
   return <div className="board-shell" style={classicPieces}>
     <div ref={element} className="board" data-coordinates={settings.coordinates} aria-label="Chessboard" />
+    {resizable && <BoardResize/>}
     <AnnotationLayer key={fen} board={element} orientation={orientation}/>
     {promotion && onMove && <PromotionMenu move={promotion} orientation={orientation}
       close={piece => {

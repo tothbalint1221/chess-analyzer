@@ -13,7 +13,8 @@ import type { Position } from './components/LinePlayback'
 import { OpeningPicker } from './pages/OpeningPicker'
 import { SettingsPage } from './pages/SettingsPage'
 import { LocalStorageSettingsStore } from './settings'
-import { BoardFrame, savedWidth } from './components/BoardFrame'
+import { BoardWidth, savedWidth } from './components/BoardResize'
+import { BoardFrame } from './components/BoardFrame'
 import { useTraining } from './training/useTraining'
 import { useSound } from './sound'
 import { useProfile } from './settings/useProfile'
@@ -120,6 +121,7 @@ export function App() {
   }
 
   return <Navigation page={page} select={page => page === 'analysis' ? navigate({ page, panel: 'menu', fromPuzzle: undefined }) : setPage(page)} name={name}>
+    <BoardWidth.Provider value={setWidth}>
     <main data-figurines={settings.figurineNotation} style={{ '--preferred-board': width ? width + 'px' : undefined } as CSSProperties}>
       {warning && <div role="alert" className="profile-warning">{warning}<button onClick={reload}>Retry</button></div>}
       {page === 'stats' && <StatsPage api={api} rows={stats} onTrain={() => setPage('trainer')}/>}
@@ -190,5 +192,6 @@ export function App() {
       </BoardWorkspace>
       </div>
     </main>
+    </BoardWidth.Provider>
   </Navigation>
 }

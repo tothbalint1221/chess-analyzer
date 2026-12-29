@@ -52,7 +52,7 @@ test('switching from Masters to Stockfish keeps the last master reply on the boa
     await act(async () => container.querySelector<HTMLButtonElement>('.continue-session .primary')!.click())
     expect(container.querySelector('.continue-session .notice')?.textContent).toBe('Your turn')
     await act(async () => container.querySelector<HTMLButtonElement>('.analyze-position')!.click())
-    expect(onAnalyze).toHaveBeenCalledWith(['e4', 'e6', 'd4'])
+    expect(onAnalyze).toHaveBeenCalledWith(['e4', 'e6', 'd4'], 3)
   } finally {
     await act(async () => root.unmount())
     vi.useRealTimers()

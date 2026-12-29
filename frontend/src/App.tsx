@@ -1,6 +1,6 @@
 import { BoardWorkspace } from './components/BoardWorkspace'
 import { useEffect, useState, type CSSProperties } from 'react'
-import { Chess } from 'chess.js'
+import { Chess, DEFAULT_POSITION } from 'chess.js'
 import { BookOpen, Bot, UserRound, SlidersHorizontal } from 'lucide-react'
 import { HttpApiClient, type Color, type Repertoire } from './api'
 import { Navigation, type Page } from './components/Navigation'
@@ -75,10 +75,10 @@ export function App() {
     return () => window.removeEventListener('keydown', handleKey)
   })
 
-  function analyze(moves: string[]) {
+  function analyze(moves: string[], ply = moves.length) {
     const game = new Chess()
     const uci = moves.map(move => game.move(move).lan)
-    openAnalysis(uci)
+    openAnalysis([], undefined, { startFen: DEFAULT_POSITION, moves: uci, ply, variation: [], cursor: 0 })
   }
 
   function analyzePuzzle(position: ReviewPosition, side: Color) {

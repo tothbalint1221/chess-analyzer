@@ -20,7 +20,7 @@ interface Props {
   active: boolean
   settings: Settings
   orientation: Color
-  onAnalyze: (moves: string[]) => void
+  onAnalyze: (moves: string[], ply: number) => void
   onExit: () => void
   onSound: () => void
   onFlip: () => void
@@ -37,12 +37,22 @@ export function StockfishPractice({ api, mode, engineAvailable, training, active
   const [message, setMessage] = useState('')
   const [failed, setFailed] = useState(false)
   const [ready, setReady] = useState(() => performance.now() + 450)
+  const [view, setView] = useState<number>()
   const playSound = useSound(settings.sound)
   const board = useMemo(() => {
     const position = new Chess()
     for (const move of moves) position.move(move)
     return position
   }, [moves])
+  /** While an earlier ply is shown the game is paused: no bot reply and no move input. */
+  const reviewing = view !== undefined && view < moves.length
+  const shown = reviewing ? view : moves.length
+  const past = useMemo(() => {
+    if (!reviewing) return undefined
+    const position = new Chess()
+    for (const move of moves.slice(0, shown)) position.move(move)
+    return { fen: position.fen(), last: position.history({ verbose: true }).at(-1)?.lan }
+  }, [moves, reviewing, shown])
   const color = training.settings.color
   const over = board.isGameOver()
   const bot = !over && board.turn() !== color[0]
@@ -51,11 +61,12 @@ export function StockfishPractice({ api, mode, engineAvailable, training, active
   const depth = settings.engine.depth
   const continuation = useMemo<Continuation>(() => masters
     ? new MastersContinuation(api) : new EngineContinuation(api, depth), [api, depth, masters])
-  const status = message || (over ? board.isCheckmate() ? 'Checkmate' : 'Draw'
+  const status = reviewing ? 'Reviewing move ' + shown + ' of ' + moves.length + ' · press → or End to continue'
+    : message || (over ? board.isCheckmate() ? 'Checkmate' : 'Draw'
     : bot ? opponent + ' to move' : loading ? 'Looking up master games…' : attempt ? 'Checking move…' : 'Your turn')
 
   useEffect(() => {
-    if (!active || failed || (!bot && !attempt && !loading)) return
+    if (!active || reviewing || failed || (!bot && !attempt && !loading)) return
     let cancelled = false
     let timer: number | undefined
     const fen = board.fen()
@@ -96,7 +107,30 @@ export function StockfishPractice({ api, mode, engineAvailable, training, active
     }
     void evaluate()
     return () => { cancelled = true; window.clearTimeout(timer) }
-  }, [active, attempt, board, bot, continuation, failed, loading, masters, moves, playSound, ready])
+  }, [active, attempt, board, bot, continuation, failed, loading, masters, moves, playSound, ready, reviewing])
+
+  function seek(ply: number) {
+    const target = Math.max(0, Math.min(moves.length, ply))
+    setView(target === moves.length ? undefined : target)
+    // Returning to the live position must not make the bot answer instantly.
+    if (target === moves.length) setReady(performance.now() + 450)
+  }
+
+  useEffect(() => {
+    if (!active) return
+    const keys: Record<string, number> = {
+      ArrowLeft: shown - 1, ArrowRight: shown + 1, ArrowUp: 0, Home: 0, ArrowDown: moves.length, End: moves.length,
+    }
+    function keydown(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || !Object.hasOwn(keys, event.key)) return
+      // The board resize handle keeps the arrow keys for itself.
+      if (event.target instanceof HTMLElement && event.target.matches('input,select,textarea,[contenteditable],.resize-board')) return
+      event.preventDefault()
+      seek(keys[event.key])
+    }
+    window.addEventListener('keydown', keydown)
+    return () => window.removeEventListener('keydown', keydown)
+  })
 
   function play(uci: string, end: number) {
     const next = new Chess(board.fen())
@@ -108,11 +142,12 @@ export function StockfishPractice({ api, mode, engineAvailable, training, active
   return <>
     <BoardFrame active busy={busy} done continuing message={status} setWidth={setWidth}
       onRetry={onExit} onHint={onExit} onFlip={onFlip} onSound={onSound} sound={settings.sound}
-      onAnalyze={() => onAnalyze(moves)}>
+      onAnalyze={() => onAnalyze(moves, shown)}>
       <div className="player">{orientation === color ? opponent : 'You'}</div>
-      {active && <Board orientation={orientation} settings={settings} fen={attempt?.fen ?? board.fen()}
-        lastMove={attempt?.uci ?? board.history({ verbose: true }).at(-1)?.lan}
-        onMove={busy || failed || over ? undefined : play}/>}
+      {active && <Board orientation={orientation} settings={settings}
+        fen={past?.fen ?? attempt?.fen ?? board.fen()}
+        lastMove={past ? past.last : attempt?.uci ?? board.history({ verbose: true }).at(-1)?.lan}
+        onMove={reviewing || busy || failed || over ? undefined : play}/>}
       <div className="player">{orientation === color ? 'You' : opponent}</div>
     </BoardFrame>
     <aside><section className="training continue-session">
@@ -120,7 +155,7 @@ export function StockfishPractice({ api, mode, engineAvailable, training, active
       <div><h2>{opponent} practice</h2><p>{training.names.opening} · {training.names.line}</p>
         {masters && <p>Play one of the most common master moves. The bot plays the most popular reply.</p>}
       </div>
-      <MoveTable moves={moves} ply={moves.length}/>
+      <MoveTable moves={moves} ply={shown} onSelect={seek}/>
       <div className={message ? 'notice warning' : 'notice'} role="status">{status}</div>
       {failed && masters && engineAvailable && <button className="primary" onClick={() => {
         setSource('stockfish')

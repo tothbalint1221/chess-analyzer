@@ -25,8 +25,15 @@ interface Props {
   busy: boolean
 }
 
-export function PuzzleSession({ line, settings, history, submit, back, next, busy, mode = 'custom',
-  nextLabel, onAnalyze, collapsed, setCollapsed }: Props) {
+export function PuzzleSession({ attemptKey, setCollapsed, ...props }: Props & { attemptKey: string | number }) {
+  // The browser exits fullscreen if the workspace itself is remounted.
+  return <BoardWorkspace name="puzzle" collapsed={props.collapsed} setCollapsed={setCollapsed}>
+    <PuzzleAttempt key={attemptKey} {...props}/>
+  </BoardWorkspace>
+}
+
+function PuzzleAttempt({ line, settings, history, submit, back, next, busy, mode = 'custom',
+  nextLabel, onAnalyze, collapsed }: Omit<Props, 'setCollapsed'>) {
   const workspace = useRef<HTMLDivElement>(null)
   const woodpecker = mode === 'woodpecker'
   const [index, setIndex] = useState(0)
@@ -95,8 +102,7 @@ export function PuzzleSession({ line, settings, history, submit, back, next, bus
   const advance = <button className="primary" onClick={next} disabled={busy || saving || (woodpecker && saveError)}>
     {nextLabel ?? 'Next puzzle'}
   </button>
-  return <BoardWorkspace name="puzzle" collapsed={collapsed} setCollapsed={setCollapsed}>
-  <div ref={workspace} className="workspace puzzle-workspace puzzle-play">
+  return <div ref={workspace} className="workspace puzzle-workspace puzzle-play">
     {(result || reviewing) && <div className="puzzle-compact" role="status">
       <strong>{saveError ? 'Save failed' : status}</strong>
       {result ? advance : <button onClick={() => setCursor(undefined)}>Return</button>}
@@ -150,5 +156,4 @@ export function PuzzleSession({ line, settings, history, submit, back, next, bus
       </>}
     </div>
   </div>
-  </BoardWorkspace>
 }

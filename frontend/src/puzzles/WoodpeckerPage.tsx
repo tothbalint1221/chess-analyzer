@@ -72,7 +72,7 @@ export function WoodpeckerPage({ api, settings, back, onAnalyze }: Props) {
       {!session && <button className="back" onClick={back} disabled={busy}><ArrowLeft size={16}/> Puzzles</button>}
     </div>
     {error ? <div className="notice" role="alert">{error}<button onClick={overview}>Reload</button></div>
-      : session ? <PuzzleSession key={session.line.puzzle.id} line={session.line} settings={settings}
+      : session ? <PuzzleSession attemptKey={session.line.puzzle.id} line={session.line} settings={settings}
         collapsed={collapsed} setCollapsed={setCollapsed}
         mode="woodpecker" busy={busy} back={overview} onAnalyze={onAnalyze}
         history={<div className="wp-track">

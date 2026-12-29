@@ -26,7 +26,7 @@ test.each(['custom', 'woodpecker'] as const)('%s keeps revealed moves beyond the
   }
   try {
     await act(async () => root.render(<PuzzleSession line={line} mode={mode} settings={DEFAULT_SETTINGS}
-      collapsed={false} setCollapsed={vi.fn()} history={null} busy={false}
+      attemptKey="test" collapsed={false} setCollapsed={vi.fn()} history={null} busy={false}
       back={vi.fn()} next={vi.fn()} submit={async () => null} onAnalyze={analyze}/>))
     await click('Wrong move')
     await click('Analyze')

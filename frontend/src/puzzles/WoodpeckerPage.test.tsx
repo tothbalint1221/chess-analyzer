@@ -15,10 +15,10 @@ test('a solver-first Woodpecker puzzle records the cycle once and leaves the reg
   const container = document.createElement('div')
   const root = createRoot(container)
   const api = new HttpApiClient()
-  const cycle = { number: 1, total: 1, done: 0, solved: 0, seconds: 0, planned_days: 28,
+  const cycle = { number: 1, total: 2, done: 0, solved: 0, seconds: 0, planned_days: 28,
     started_at: '2026-01-01', deadline: '2026-01-29', finished_at: null }
-  vi.spyOn(api, 'woodpeckerSets').mockResolvedValue([{ id: 'a', title: 'Training', size: 1,
-    version: 1, levels: { easy: 1, medium: 0, hard: 0 } }])
+  vi.spyOn(api, 'woodpeckerSets').mockResolvedValue([{ id: 'a', title: 'Training', size: 2,
+    version: 1, levels: { easy: 2, medium: 0, hard: 0 } }])
   vi.spyOn(api, 'currentWoodpecker').mockResolvedValue({
     status: 'none', run: null, cycle: null, daily_target: null, next_puzzle: null,
   })
@@ -28,8 +28,12 @@ test('a solver-first Woodpecker puzzle records the cycle once and leaves the reg
     next_puzzle: { id: 'm', source: 'polgar', rating: 0, opponent_first: false,
       fen: '7k/8/5KQ1/8/8/8/8/R7 w - - 0 1', moves: ['g6g7'], themes: ['mate'] },
   })
-  const record = vi.spyOn(api, 'recordWoodpecker').mockResolvedValue({
-    cycle: { ...cycle, done: 1, solved: 1 }, duplicate: false, next_puzzle: null,
+  const record = vi.spyOn(api, 'recordWoodpecker').mockResolvedValueOnce({
+    cycle: { ...cycle, done: 1, solved: 1 }, duplicate: false,
+    next_puzzle: { id: 'n', source: 'polgar', rating: 0, opponent_first: false,
+      fen: '7k/8/5KQ1/8/8/8/8/R7 w - - 0 1', moves: ['a1h1'], themes: ['mate'] },
+  }).mockResolvedValue({
+    cycle: { ...cycle, done: 2, solved: 2 }, duplicate: false, next_puzzle: null,
   })
   const rated = vi.spyOn(api, 'submitAttempt')
   const analyze = vi.fn()
@@ -60,6 +64,18 @@ test('a solver-first Woodpecker puzzle records the cycle once and leaves the reg
     expect(record).toHaveBeenCalledExactlyOnceWith({ run_id: 8, puzzle_id: 'm', cycle: 1,
       solved: true, hinted: false, seconds: expect.any(Number) })
     expect(rated).not.toHaveBeenCalled()
+    await act(async () => toggle.click())
+    const workspace = container.querySelector('.board-workspace')!
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Fullscreen board"]')!.click())
+    await click('Next puzzle')
+    expect(container.querySelector('.board-workspace') === workspace).toBe(true)
+    expect(workspace.getAttribute('data-full')).toBe('true')
+    expect(workspace.getAttribute('data-solo')).toBe('true')
+    expect(container.textContent).toContain('Find the best move')
+    expect(record).toHaveBeenCalledTimes(1)
+    await click('Play alternate mate')
+    expect(record).toHaveBeenCalledTimes(2)
+    expect(record.mock.calls[1][0].puzzle_id).toBe('n')
     expect(container.textContent).toContain('View progress')
   } finally {
     await act(async () => root.unmount())

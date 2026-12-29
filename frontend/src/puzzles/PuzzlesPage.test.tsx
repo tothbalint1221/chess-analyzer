@@ -26,6 +26,11 @@ test('clicking a rating change opens that puzzle without submitting an attempt',
     await act(async () => button.click())
     expect(open).toHaveBeenCalledWith('prior')
     expect(container.querySelector('.puzzle-prompt')?.textContent).toContain('#prior')
+    const workspace = container.querySelector('.board-workspace')
+    const attempt = container.querySelector('.puzzle-play')
+    await act(async () => container.querySelector<HTMLButtonElement>('.puzzle-history button')!.click())
+    expect(container.querySelector('.board-workspace') === workspace).toBe(true)
+    expect(container.querySelector('.puzzle-play') === attempt).toBe(false)
     expect(submit).not.toHaveBeenCalled()
   } finally {
     await act(async () => root.unmount())

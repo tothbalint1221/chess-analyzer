@@ -62,7 +62,7 @@ export function PuzzlesPage({ api, settings, onWoodpecker, onAnalyze }: {
     {unavailable && <div role="alert" className="notice">Puzzle service unavailable.
       <button onClick={() => refresh(n => n + 1)}>Retry</button></div>}
     {error && <p className="notice" role="alert">{error}</p>}
-    {active ? <PuzzleSession key={active.key} line={active.line} settings={settings} busy={busy} onAnalyze={onAnalyze}
+    {active ? <PuzzleSession attemptKey={active.key} line={active.line} settings={settings} busy={busy} onAnalyze={onAnalyze}
       collapsed={collapsed} setCollapsed={setCollapsed}
       history={history} back={() => { setActive(undefined); setError('') }} next={() => open()}
       submit={async attempt => {

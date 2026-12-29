@@ -19,6 +19,12 @@ def save_settings(settings: dict[str, Any], game: Api) -> dict[str, Any]:
     return game.save_settings(settings)
 
 
+@router.patch("/profile/settings")
+def update_settings(changes: dict[str, Any], game: Api) -> dict[str, Any]:
+    """Changes only the settings sent, also inside engine and shortcuts, and answers with all of them."""
+    return game.update_settings(changes)
+
+
 @router.put("/profile/favorites/{key:path}", status_code=204)
 def add_favorite(key: str, game: Api) -> Response:
     game.add_favorite(key)

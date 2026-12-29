@@ -91,6 +91,9 @@ class GameApi:
     def save_settings(self, settings: dict[str, Any]) -> dict[str, Any]:
         return self._profile.save_settings(settings)
 
+    def update_settings(self, changes: dict[str, Any]) -> dict[str, Any]:
+        return self._profile.update_settings(changes)
+
     def add_favorite(self, key: str) -> None:
         self._profile.add_favorite(key)
 

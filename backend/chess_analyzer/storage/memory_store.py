@@ -8,7 +8,7 @@ from chess_analyzer.domain import Game, GameReview, Puzzle, PuzzleAttempt, Puzzl
 from chess_analyzer.domain.puzzle import CATALOG_SOURCES
 from chess_analyzer.domain.review import QUEUED, RUNNING
 from chess_analyzer.domain.woodpecker import Cycle, CycleResult, WoodpeckerRun, WoodpeckerSet
-from chess_analyzer.storage.profile_store import ActiveRunError, CycleExistsError, ProfileStore
+from chess_analyzer.storage.profile_store import ActiveRunError, CycleExistsError, ProfileStore, merge_settings
 from chess_analyzer.locking import synchronized
 
 
@@ -39,6 +39,10 @@ class InMemoryProfileStore(ProfileStore):
 
     def save_settings(self, settings: dict[str, Any]) -> None:
         self._settings = settings
+
+    def update_settings(self, changes: dict[str, Any]) -> dict[str, Any]:
+        self._settings = merge_settings(self._settings, changes)
+        return self._settings
 
     def favorites(self) -> list[str]:
         return list(self._favorites)

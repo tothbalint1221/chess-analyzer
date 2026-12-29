@@ -29,6 +29,10 @@ class ProfileService:
         self._settings.save_settings(settings)
         return settings
 
+    def update_settings(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Changes only the given settings and returns all of them."""
+        return self._settings.update_settings(changes)
+
     def add_favorite(self, key: str) -> None:
         check_favorite_key(key)
         self._favorites.add_favorite(key)

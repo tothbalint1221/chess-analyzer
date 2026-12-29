@@ -98,6 +98,11 @@ class JsonFileProfileStore(InMemoryProfileStore):
         super().save_settings(settings)
         self._write()
 
+    def update_settings(self, changes: dict[str, Any]) -> dict[str, Any]:
+        merged = super().update_settings(changes)
+        self._write()
+        return merged
+
     def add_favorite(self, key: str) -> None:
         super().add_favorite(key)
         self._write()

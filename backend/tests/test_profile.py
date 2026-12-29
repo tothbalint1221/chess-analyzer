@@ -61,6 +61,30 @@ def test_api_saves_profile_and_one_result_per_finished_run():
     assert (line["attempts"], line["clean"], line["streak"], line["checked"]) == (1, 0, 0, False)
 
 
+def test_patch_changes_only_the_settings_sent():
+    client = TestClient(app)
+    client.put("/api/profile/settings", json={"theme": "dark", "sound": True, "engine": {"depth": 10, "lines": 3}})
+
+    client.patch("/api/profile/settings", json={"sound": False})  # one browser
+    answer = client.patch("/api/profile/settings", json={"theme": "light", "engine": {"depth": 14}}).json()  # another
+
+    assert answer == {"theme": "light", "sound": False, "engine": {"depth": 14, "lines": 3}}
+    assert client.get("/api/profile").json()["settings"] == answer
+
+
+def test_settings_changed_at_the_same_time_are_all_kept(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    path = tmp_path / "profile.json"
+    store = JsonFileProfileStore(path)  # nothing saved yet
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(lambda n: store.update_settings({f"key{n}": n, "engine": {f"key{n}": n}}), range(50)))
+
+    keys = {f"key{n}": n for n in range(50)}
+    assert JsonFileProfileStore(path).settings() == {**keys, "engine": keys}
+
+
 def test_the_json_store_keeps_every_change_when_threads_write_at_once(tmp_path):
     """The review worker and the request threads share one local store."""
     from concurrent.futures import ThreadPoolExecutor

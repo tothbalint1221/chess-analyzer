@@ -35,13 +35,28 @@ def check_favorite_key(key: str) -> None:
         raise ValueError("Favorite key must start with opening:, variation: or line:")
 
 
+def merge_settings(saved: dict[str, Any] | None, changes: dict[str, Any]) -> dict[str, Any]:
+    """saved with only the changed keys replaced. Groups of settings (engine, shortcuts) merge key by key too."""
+    merged = dict(saved or {})
+    for key, value in changes.items():
+        current = merged.get(key)
+        merged[key] = merge_settings(current, value) if isinstance(current, dict) and isinstance(value, dict) else value
+    return merged
+
+
 class SettingsStore(ABC):
     @abstractmethod
     def settings(self) -> dict[str, Any] | None:
         """None until the first save."""
 
     @abstractmethod
-    def save_settings(self, settings: dict[str, Any]) -> None: ...
+    def save_settings(self, settings: dict[str, Any]) -> None:
+        """Replaces them all."""
+
+    @abstractmethod
+    def update_settings(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Merges the changes into the saved settings (merge_settings) and returns the result. Reading and
+        writing are one step, so two browsers changing different settings both keep theirs."""
 
 
 class FavoriteStore(ABC):

@@ -10,7 +10,14 @@ from psycopg_pool import ConnectionPool
 from chess_analyzer.domain import Game, GameReview, Puzzle, PuzzleAttempt, PuzzleRating, Repertoire, TrainingResult
 from chess_analyzer.domain.puzzle import CATALOG_SOURCES
 from chess_analyzer.domain.woodpecker import Cycle, CycleResult, SetEntry, WoodpeckerRun, WoodpeckerSet
-from chess_analyzer.storage.profile_store import LOCAL_PROFILE, ActiveRunError, CycleExistsError, ProfileStore, move_from_json
+from chess_analyzer.storage.profile_store import (
+    LOCAL_PROFILE,
+    ActiveRunError,
+    CycleExistsError,
+    ProfileStore,
+    merge_settings,
+    move_from_json,
+)
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
 MIGRATION_LOCK = 4_172_009_311
@@ -77,6 +84,16 @@ class PostgresProfileStore(ProfileStore):
 
     def save_settings(self, settings: dict[str, Any]) -> None:
         self._execute("UPDATE profiles SET settings = %s WHERE id = %s", (Jsonb(settings), self._profile))
+
+    def update_settings(self, changes: dict[str, Any]) -> dict[str, Any]:
+        # The row stays locked from reading to writing, so a second change waits and builds on this one.
+        with self._pool.connection() as connection, connection.transaction():
+            [saved] = connection.execute(
+                "SELECT settings FROM profiles WHERE id = %s FOR UPDATE", (self._profile,)
+            ).fetchone()
+            merged = merge_settings(saved, changes)
+            connection.execute("UPDATE profiles SET settings = %s WHERE id = %s", (Jsonb(merged), self._profile))
+        return merged
 
     def favorites(self) -> list[str]:
         rows = self._rows(

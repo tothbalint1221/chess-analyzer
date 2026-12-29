@@ -92,7 +92,9 @@ def label(
         return "best" if is_best else "good"
 
     if is_best or loss < 0.005:
-        if loss <= 0.02 and got >= 0.5 and could < 0.95 and is_sacrifice(board, move):
+        # No loss limit for the engine's first choice: before is already this move's score, so a drop
+        # to after only shows that two separate searches differ a little.
+        if got >= 0.5 and could < 0.95 and is_sacrifice(board, move):
             return "brilliant"
         # Captures are left out: taking back or grabbing material is rarely the hard-to-find move.
         if is_best and second is not None and not board.is_capture(move) and board.legal_moves.count() > 1:

@@ -60,6 +60,19 @@ def test_labels_follow_the_rules():
     assert label(CHESSCOM, board, e4, Score(300, None), Score(150, None), "d2d4", None, False, True) == "miss"
 
 
+def test_the_engines_first_choice_stays_brilliant_when_two_searches_differ_a_little():
+    # 32.Qxf7 from a reviewed game: the queen can be taken, but then the back rank falls.
+    board = chess.Board("5r1k/p2Q1rpp/1p6/4R3/6P1/P1PP3q/6n1/2KR4 w - - 5 32")
+    sacrifice, quiet = chess.Move.from_uci("d7f7"), chess.Move.from_uci("c1b2")
+    for before, after in ((638, 564), (569, 611)):  # the scores of two reviews at depth 10
+        scores = Score(before, None), Score(after, None)
+        assert label(CHESSCOM, board, sacrifice, *scores, "d7f7", None, False, True) == "brilliant"
+        assert label(CHESSCOM, board, quiet, *scores, "c1b2", None, False, True) == "best"
+    # The same drop with another first choice is a real loss, so the sacrifice is not brilliant.
+    assert label(CHESSCOM, board, sacrifice, Score(638, None), Score(564, None), "d7d8", None, False, True) == "good"
+    assert label(LICHESS, board, sacrifice, Score(638, None), Score(564, None), "d7f7", None, False, True) == "best"
+
+
 def test_review_runs_in_the_background_and_continues_after_a_restart():
     store = InMemoryProfileStore()
     game = build_game(read_games(SCHOLAR)[0], "pgn", "scholar", NOW)

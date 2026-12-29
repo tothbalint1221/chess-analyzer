@@ -1,4 +1,5 @@
-import { Chess } from 'chess.js'
+import { Chess, DEFAULT_POSITION } from 'chess.js'
+import type { ReviewPosition } from '../analysis/reviewTree'
 import type { Puzzle } from '../api/PuzzleApiClient'
 
 export function themeName(key: string) {
@@ -28,6 +29,31 @@ export class PuzzleLine {
       throw new Error('Incomplete puzzle')
     const theme = puzzle.themes.find(key => !generic.has(key))
     this.idea = theme ? themeName(theme) : 'Look for checks, captures and threats.'
+  }
+
+  private verifiedHistory(): string[] {
+    const history = this.puzzle.history_moves
+    if (!history?.length) return []
+    const game = new Chess()
+    try {
+      for (const move of history) {
+        if (game.move(move).lan !== move) return []
+      }
+    } catch {
+      return []
+    }
+    return game.fen() === this.positions[0].fen ? history : []
+  }
+
+  analysis(viewed: number, attempt?: { index: number; lastMove: string }): ReviewPosition {
+    const history = this.verifiedHistory()
+    const line = attempt
+      ? [...this.puzzle.moves.slice(0, attempt.index), attempt.lastMove]
+      : this.puzzle.moves
+    return {
+      startFen: history.length ? DEFAULT_POSITION : this.puzzle.fen,
+      moves: [...history, ...line], ply: history.length + viewed, variation: [], cursor: 0,
+    }
   }
 
   play(index: number, uci: string) {

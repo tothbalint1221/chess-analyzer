@@ -2,6 +2,8 @@ export interface Puzzle {
   id: string
   fen: string
   moves: string[]
+  /** UCI moves from the initial position up to fen. Older servers omit this. */
+  history_moves?: string[]
   rating: number
   themes: string[]
   source: 'lichess' | 'own' | 'polgar' | 'famous'

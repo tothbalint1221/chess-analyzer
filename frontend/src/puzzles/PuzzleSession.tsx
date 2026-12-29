@@ -86,9 +86,8 @@ export function PuzzleSession({ line, settings, history, submit, back, next, bus
 
   function analyze() {
     if (!result) return
-    const moves = solution ? line.puzzle.moves.slice(0, viewed)
-      : [...line.puzzle.moves.slice(0, index), result.lastMove]
-    onAnalyze?.({ startFen: line.puzzle.fen, moves, ply: viewed, variation: [], cursor: 0 }, line.orientation)
+    const attempt = solution ? undefined : { index, lastMove: result.lastMove }
+    onAnalyze?.(line.analysis(viewed, attempt), line.orientation)
   }
 
   const status = display.mate ? 'Checkmate!' : solution ? 'Solution' : reviewing ? 'Reviewing moves' :

@@ -1,3 +1,4 @@
+import { material, Material } from '../components/Material'
 import { EvaluationBar } from '../components/EvaluationBar'
 import { BoardWorkspace } from '../components/BoardWorkspace'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -100,7 +101,9 @@ export function AnalysisPage({ api, settings, onTrain, onGames, active, initialM
   const node = tree.nodes[current]
   const home = panel === 'menu'
   const visibleFen = home ? DEFAULT_POSITION : node.fen
-  const moves = useMemo(() => pathTo(tree, current).map(step => step.uci), [tree, current])
+  const path = useMemo(() => pathTo(tree, current), [tree, current])
+  const inventory = useMemo(() => material(tree.nodes[ROOT].fen, path), [tree, path])
+  const moves = useMemo(() => path.map(step => step.uci), [path])
   const recognized = useOpening(api, moves, active && standard && panel === 'play')
   const opening = standard ? recognized : null
   const engine = settings.engine
@@ -210,6 +213,10 @@ export function AnalysisPage({ api, settings, onTrain, onGames, active, initialM
     <div className="analysis__board">
       {engine.enabled && engine.evalBar &&
         <EvaluationBar orientation={home ? 'white' : orientation} share={share} score={best ? formatScore(best).replace('+', '') : ''}/>}
+      {!home && <div className="analysis-material">
+        <div><Material data={inventory} side={orientation === 'white' ? 'black' : 'white'}/></div>
+        <div><Material data={inventory} side={orientation}/></div>
+      </div>}
       <div className="analysis__ground">
         <Board settings={settings} fen={visibleFen} orientation={home ? 'white' : orientation} lastMove={home ? undefined : node.uci || undefined}
           hint={panel === 'play' && engine.enabled && engine.bestMoveArrow ? best?.moves[0] : undefined} onMove={busy || panel === 'saved' ? undefined : onMove}/>

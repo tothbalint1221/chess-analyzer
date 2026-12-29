@@ -1,0 +1,13 @@
+.material, .material > div, .analysis-material { display: flex; align-items: center }
+.material { color: var(--muted); font-size: 12px; min-width: 0; overflow: hidden; gap: 2px }
+.material i { width: 17px; height: 17px; mask: center / contain no-repeat; background: currentColor }
+.material b { font-size: 10px; align-self: end; margin-left: -2px }
+.material strong { color: var(--text); order: -1; margin-right: 3px }
+.analysis-material { position: absolute; top: 100%; width: 100%; justify-content: space-between; height: 26px }
+.analysis-material .material::before { content: ''; width: 9px; height: 9px; border-radius: 50%; border: 1px solid var(--muted); background: white; margin-right: 3px; order: -2 }
+.analysis-material .material[data-side=black]::before { background: #171717 }
+
+.board-workspace .analysis:has(.analysis-material) { --extra: 28px }
+.analysis__board:has(.analysis-material) { margin-bottom: 26px }
+.replay-board .player { white-space: nowrap; gap: 6px }
+.replay-board .player .player-name { overflow: hidden; text-overflow: ellipsis; min-width: 34px }

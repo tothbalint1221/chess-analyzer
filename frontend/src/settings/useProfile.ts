@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { LineStats, ProfileApiClient, ProfileResponse } from '../api'
 import { Favorites, type PickerProfile } from '../training/Favorites'
-import { normalizeSettings } from './normalizeSettings'
 import { useSettings } from './useSettings'
 import type { SettingsStore } from './SettingsStore'
-import type { Settings } from './types'
 
 export function useProfile(api: ProfileApiClient, store: SettingsStore, completedId?: string) {
-  const { settings, update } = useSettings(store)
+  const { settings, update, patch, reconcile } = useSettings(store)
   const [profile, setProfile] = useState<ProfileResponse>()
   const [stats, setStats] = useState<LineStats[]>()
   const [problem, setProblem] = useState('')
@@ -15,45 +13,35 @@ export function useProfile(api: ProfileApiClient, store: SettingsStore, complete
   const [saveError, setSaveError] = useState(false)
   const [saving, setSaving] = useState(false)
   const [retry, setRetry] = useState(0)
-  const changed = useRef<Partial<Settings>>({})
-  const last = useRef('')
-  const queue = useRef(Promise.resolve())
+  const [loaded, setLoaded] = useState(-1)
+  const sending = useRef(false)
 
   useEffect(() => {
     let active = true
     api.getProfile().then(data => {
       if (!active) return
       if (!Array.isArray(data.favorites)) throw Error('Invalid profile')
-      if (data.settings) {
-        const saved = normalizeSettings(data.settings)
-        last.current = JSON.stringify(saved)
-        update({ ...saved, ...changed.current })
-      } else last.current = ''
+      reconcile(data.settings)
+      setLoaded(retry)
+      setSaveError(false)
       setProfile(data)
       setProblem('')
     }).catch(() => { if (active) setProblem('Profile unavailable. Settings are saved in this browser only.') })
     return () => { active = false }
-  }, [api, update, retry])
+  }, [api, reconcile, retry])
 
   useEffect(() => {
-    if (!profile) return
-    const key = JSON.stringify(settings)
-    if (key === last.current) return
-    last.current = key
-    // Keep rapid changes in order, even on a slow connection.
-    queue.current = queue.current.then(async () => {
-      try {
-        await api.saveSettings({ ...settings })
-        setSaveError(false)
-        if (key === last.current) changed.current = {}
-      } catch {
-        if (key === last.current) {
-          last.current = ''
-          setSaveError(true)
-        }
-      }
+    if (loaded !== retry || saveError || sending.current || !Object.keys(patch).length) return
+    sending.current = true
+    api.patchSettings(patch).then(saved => {
+      sending.current = false
+      if (!saved || typeof saved !== 'object' || Array.isArray(saved)) throw Error('Invalid settings')
+      reconcile(saved, settings)
+    }).catch(() => {
+      sending.current = false
+      setSaveError(true)
     })
-  }, [api, profile, settings, retry])
+  }, [api, loaded, retry, saveError, patch, settings, reconcile])
 
   useEffect(() => {
     let active = true
@@ -89,10 +77,7 @@ export function useProfile(api: ProfileApiClient, store: SettingsStore, complete
   }
   return {
     settings, picker, stats, name: profile?.name,
-    update(patch: Partial<Settings>) {
-      changed.current = { ...changed.current, ...patch }
-      update(patch)
-    },
+    update,
     warning: problem || (saveError ? 'Settings saved in this browser only.' : statsError ? 'Stats unavailable.' : ''),
     reload: () => setRetry(value => value + 1),
   }

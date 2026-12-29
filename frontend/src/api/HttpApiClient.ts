@@ -70,6 +70,10 @@ export class HttpApiClient implements ApiClient, ProfileApiClient, AnalysisApiCl
     return this.request('/profile/settings', settings, 'PUT')
   }
 
+  patchSettings(changes: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return this.request('/profile/settings', changes, 'PATCH')
+  }
+
   addFavorite(key: FavoriteKey): Promise<void> {
     return this.request('/profile/favorites/' + encodeURIComponent(key), undefined, 'PUT')
   }

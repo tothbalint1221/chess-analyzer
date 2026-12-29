@@ -9,7 +9,7 @@ from chess_analyzer.api.app import app
 from chess_analyzer.domain import EngineLine, Evaluation, GameReview, ReviewedMove, Score
 from chess_analyzer.games import read_games
 from chess_analyzer.games.ideas import Idea, ideas
-from chess_analyzer.games.labels import CHESSCOM, LICHESS, label
+from chess_analyzer.games.labels import LABEL_RULES, MoveContext
 from chess_analyzer.games.pgn import build_game
 from chess_analyzer.openings import LichessTsvOpeningRepository
 from chess_analyzer.services import ReviewService
@@ -49,15 +49,19 @@ def wait_until_done(service: ReviewService, game_id: str):
     raise AssertionError("the review did not finish")
 
 
+def label(rules: str, *played) -> str:
+    return LABEL_RULES[rules].label(MoveContext(*played))
+
+
 def test_labels_follow_the_rules():
     board = chess.Board()
     e4 = chess.Move.from_uci("e2e4")
     even, lost = Score(20, None), Score(-400, None)
-    assert label(CHESSCOM, board, e4, even, even, "e2e4", None, False, False) == "best"
-    assert label(CHESSCOM, board, e4, even, lost, "d2d4", None, False, False) == "blunder"
-    assert label(LICHESS, board, e4, even, Score(-120, None), "d2d4", None, False, False) == "mistake"
-    assert label(CHESSCOM, board, e4, even, lost, "d2d4", None, True, False) == "book"
-    assert label(CHESSCOM, board, e4, Score(300, None), Score(150, None), "d2d4", None, False, True) == "miss"
+    assert label("chesscom", board, e4, even, even, "e2e4", None, False, False) == "best"
+    assert label("chesscom", board, e4, even, lost, "d2d4", None, False, False) == "blunder"
+    assert label("lichess", board, e4, even, Score(-120, None), "d2d4", None, False, False) == "mistake"
+    assert label("chesscom", board, e4, even, lost, "d2d4", None, True, False) == "book"
+    assert label("chesscom", board, e4, Score(300, None), Score(150, None), "d2d4", None, False, True) == "miss"
 
 
 def test_the_engines_first_choice_stays_brilliant_when_two_searches_differ_a_little():
@@ -66,11 +70,11 @@ def test_the_engines_first_choice_stays_brilliant_when_two_searches_differ_a_lit
     sacrifice, quiet = chess.Move.from_uci("d7f7"), chess.Move.from_uci("c1b2")
     for before, after in ((638, 564), (569, 611)):  # the scores of two reviews at depth 10
         scores = Score(before, None), Score(after, None)
-        assert label(CHESSCOM, board, sacrifice, *scores, "d7f7", None, False, True) == "brilliant"
-        assert label(CHESSCOM, board, quiet, *scores, "c1b2", None, False, True) == "best"
+        assert label("chesscom", board, sacrifice, *scores, "d7f7", None, False, True) == "brilliant"
+        assert label("chesscom", board, quiet, *scores, "c1b2", None, False, True) == "best"
     # The same drop with another first choice is a real loss, so the sacrifice is not brilliant.
-    assert label(CHESSCOM, board, sacrifice, Score(638, None), Score(564, None), "d7d8", None, False, True) == "good"
-    assert label(LICHESS, board, sacrifice, Score(638, None), Score(564, None), "d7f7", None, False, True) == "best"
+    assert label("chesscom", board, sacrifice, Score(638, None), Score(564, None), "d7d8", None, False, True) == "good"
+    assert label("lichess", board, sacrifice, Score(638, None), Score(564, None), "d7f7", None, False, True) == "best"
 
 
 def test_review_runs_in_the_background_and_continues_after_a_restart():

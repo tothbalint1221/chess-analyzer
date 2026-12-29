@@ -10,8 +10,9 @@ import chess
 from chess_analyzer.analysis import Engine, EngineUnavailableError, OpeningRecognizer
 from chess_analyzer.domain import Evaluation, Game, GameReview, ReviewedMove, Score
 from chess_analyzer.domain.review import DONE, FAILED, QUEUED, RUNNING
+from chess_analyzer.games.accuracy import game_accuracy, mover_expectations
 from chess_analyzer.games.ideas import Idea, ideas
-from chess_analyzer.games.labels import ERRORS, RULES, game_accuracy, label, mover_expectations
+from chess_analyzer.games.labels import ERRORS, LABEL_RULES, MoveContext
 from chess_analyzer.games.motifs import Motif, motifs
 from chess_analyzer.games.pgn import is_standard_start
 from chess_analyzer.services.game_service import MAX_GAMES, InvalidGameRequestError, UnknownGameError
@@ -173,8 +174,8 @@ class ReviewService:
     def _check(self, depth: int, rules: str) -> None:
         if not MIN_DEPTH <= depth <= MAX_DEPTH:
             raise InvalidGameRequestError(f"Depth must be from {MIN_DEPTH} to {MAX_DEPTH}")
-        if rules not in RULES:
-            raise InvalidGameRequestError("Rules must be chesscom or lichess")
+        if rules not in LABEL_RULES:
+            raise InvalidGameRequestError(f"Rules must be {' or '.join(LABEL_RULES)}")
         if self._engine.name is None:
             raise ReviewUnavailableError("No chess engine is installed, so games cannot be reviewed")
 
@@ -214,6 +215,7 @@ class ReviewService:
         if review is None:
             return
         review = replace(review, status=RUNNING)
+        rules = LABEL_RULES[review.rules]
         board = chess.Board(game.start_fen)
         for move in review.moves:
             board.push_uci(move.uci)
@@ -240,8 +242,9 @@ class ReviewService:
                         self._engine.evaluate(board.fen(), 2, review.depth), board
                     )
                 erred = bool(review.moves) and review.moves[-1].label in ERRORS
-                name = label(review.rules, position, move, before, after, best, second, ply <= book_plies, erred)
-                review = replace(review, moves=review.moves + (ReviewedMove(ply, move.uci(), san, before, after, best, name),))
+                played = MoveContext(position, move, before, after, best, second, ply <= book_plies, erred)
+                reviewed = ReviewedMove(ply, move.uci(), san, before, after, best, rules.label(played))
+                review = replace(review, moves=review.moves + (reviewed,))
                 with self._lock:
                     if self._cancelled == game.id:
                         continue  # stops at the top of the loop without saving over the new request

@@ -1,124 +1,123 @@
-"""Move labels and accuracy from engine scores. Rules in the spirit of chess.com and Lichess,
-documented here; they do not promise the same labels as those sites."""
+"""Move labels from engine scores. Each label style is a LabelRules subclass, in the spirit of chess.com
+and Lichess; they do not promise the same labels as those sites. A new style is a new subclass in LABEL_RULES."""
 
-import math
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from functools import cached_property
 
 import chess
 
 from chess_analyzer.domain.review import Score
+from chess_analyzer.games.accuracy import mover_expectations
+from chess_analyzer.games.material import is_sacrifice
 
-CHESSCOM = "chesscom"
-LICHESS = "lichess"
-RULES = (CHESSCOM, LICHESS)
-
-# Expected points lost by the mover (0 = nothing, 1 = a won game thrown into a lost one).
-CHESSCOM_LIMITS = (("excellent", 0.02), ("good", 0.05), ("inaccuracy", 0.10), ("mistake", 0.20))
-"""Above the last limit: blunder."""
-LICHESS_LIMITS = (("inaccuracy", 0.05), ("mistake", 0.10), ("blunder", 0.15))
-"""Lichess's 0.1, 0.2 and 0.3 winning-chance drops, on the 0..1 scale used here."""
-GREAT_GAP = 0.15
-"""A best move that is not a capture is great when the engine's second choice would lose this much more."""
-MISS_FROM = 0.65
-"""After an opponent error, letting a position this good slip by 0.10 or more is a miss."""
-PIECE_VALUES = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9, chess.KING: 0}
 ERRORS = ("inaccuracy", "mistake", "miss", "blunder")
 
 
-def white_expectation(score: Score, white_to_move: bool) -> float:
-    """White's expected points (0..1) from a score, with Lichess's winning-chance curve."""
-    if score.mate is not None:
-        if score.mate == 0:
-            return 0.0 if white_to_move else 1.0
-        return 1.0 if score.mate > 0 else 0.0
-    cp = max(-1000, min(1000, score.cp or 0))
-    return 1 / (1 + math.exp(-0.00368208 * cp))
+@dataclass(frozen=True)
+class MoveContext:
+    """Everything the rules may look at when they label one move."""
+
+    board: chess.Board
+    """The position before the move."""
+    move: chess.Move
+    before: Score
+    after: Score
+    best: str | None = None
+    """The engine's first choice, in UCI."""
+    second: Score | None = None
+    """The engine's second line, if any."""
+    book: bool = False
+    opponent_erred: bool = False
+
+    @cached_property
+    def _expectations(self) -> tuple[float, float]:
+        return mover_expectations(self.before, self.after, self.board.turn)
+
+    @property
+    def could(self) -> float:
+        """The mover's expected points (0..1) with best play."""
+        return self._expectations[0]
+
+    @property
+    def got(self) -> float:
+        """The mover's expected points after the move played."""
+        return self._expectations[1]
+
+    @property
+    def loss(self) -> float:
+        """Expected points lost (0 = nothing, 1 = a won game thrown into a lost one)."""
+        return max(0.0, self.could - self.got)
+
+    @property
+    def is_best(self) -> bool:
+        return self.move.uci() == self.best
+
+    @property
+    def second_got(self) -> float | None:
+        """The mover's expected points with the engine's second choice."""
+        return None if self.second is None else mover_expectations(self.before, self.second, self.board.turn)[1]
 
 
-def mover_expectations(before: Score, after: Score, white_moved: bool) -> tuple[float, float]:
-    """The mover's expected points before (with best play) and after the move."""
-    first = white_expectation(before, white_moved)
-    second = white_expectation(after, not white_moved)
-    return (first, second) if white_moved else (1 - first, 1 - second)
+class LabelRules(ABC):
+    """One style of labelling moves."""
+
+    name: str
+
+    def label(self, played: MoveContext) -> str:
+        return "book" if played.book else self._judge(played)
+
+    @abstractmethod
+    def _judge(self, played: MoveContext) -> str:
+        """The label of a move that is not from the opening book."""
 
 
-def move_accuracy(before: float, after: float) -> float:
-    """Lichess's move accuracy formula on win percentages, 0..100."""
-    drop = max(0.0, (before - after) * 100)
-    return max(0.0, min(100.0, 103.1668 * math.exp(-0.04354 * drop) - 3.1669))
+class ChessComRules(LabelRules):
+    name = "chesscom"
 
+    LIMITS = (("excellent", 0.02), ("good", 0.05), ("inaccuracy", 0.10), ("mistake", 0.20))
+    """The largest loss for each label; above the last one it is a blunder."""
+    AS_GOOD_AS_BEST = 0.005
+    GREAT_GAP = 0.15
+    """A best move that is not a capture is great when the engine's second choice would lose this much more."""
+    MISS_FROM = 0.65
+    """After an opponent error, letting a position this good slip by 0.10 or more is a miss."""
 
-def is_sacrifice(board: chess.Board, move: chess.Move) -> bool:
-    """The moved piece (not a pawn or the king) can be taken afterwards for less than it is worth,
-    or for free. board is the position before the move."""
-    piece = board.piece_at(move.from_square)
-    if piece is None or piece.piece_type in (chess.PAWN, chess.KING):
-        return False
-    taken = board.piece_at(move.to_square)
-    if taken is not None and PIECE_VALUES[taken.piece_type] >= PIECE_VALUES[piece.piece_type]:
-        return False
-    after = board.copy(stack=False)
-    after.push(move)
-    attackers = after.attackers(after.turn, move.to_square)
-    if not attackers:
-        return False
-    cheapest = min(PIECE_VALUES[after.piece_type_at(square)] for square in attackers)
-    defended = bool(after.attackers(not after.turn, move.to_square))
-    return cheapest < PIECE_VALUES[piece.piece_type] or not defended
+    def _judge(self, played: MoveContext) -> str:
+        if played.is_best or played.loss < self.AS_GOOD_AS_BEST:
+            if self._is_brilliant(played):
+                return "brilliant"
+            return "great" if self._is_great(played) else "best"
+        if self._is_miss(played):
+            return "miss"
+        return next((name for name, limit in self.LIMITS if played.loss <= limit), "blunder")
 
-
-def label(
-    rules: str,
-    board: chess.Board,
-    move: chess.Move,
-    before: Score,
-    after: Score,
-    best: str | None,
-    second: Score | None,
-    book: bool,
-    opponent_erred: bool,
-) -> str:
-    """board is the position before the move. second is the engine's second line there, if any."""
-    if book:
-        return "book"
-    white_moved = board.turn == chess.WHITE
-    could, got = mover_expectations(before, after, white_moved)
-    loss = max(0.0, could - got)
-    is_best = move.uci() == best
-
-    if rules == LICHESS:
-        for name, limit in reversed(LICHESS_LIMITS):
-            if loss >= limit:
-                return name
-        return "best" if is_best else "good"
-
-    if is_best or loss < 0.005:
+    def _is_brilliant(self, played: MoveContext) -> bool:
         # No loss limit for the engine's first choice: before is already this move's score, so a drop
         # to after only shows that two separate searches differ a little.
-        if got >= 0.5 and could < 0.95 and is_sacrifice(board, move):
-            return "brilliant"
+        return played.got >= 0.5 and played.could < 0.95 and is_sacrifice(played.board, played.move)
+
+    def _is_great(self, played: MoveContext) -> bool:
         # Captures are left out: taking back or grabbing material is rarely the hard-to-find move.
-        if is_best and second is not None and not board.is_capture(move) and board.legal_moves.count() > 1:
-            _, second_got = mover_expectations(before, second, white_moved)
-            if could - second_got >= GREAT_GAP and 0.3 <= got <= 0.97:
-                return "great"
-        return "best"
-    if opponent_erred and could >= MISS_FROM and loss >= 0.10 and got >= 0.35:
-        return "miss"
-    for name, limit in CHESSCOM_LIMITS:
-        if loss <= limit:
-            return name
-    return "blunder"
+        if not played.is_best or played.second_got is None or played.board.is_capture(played.move):
+            return False
+        only_good_move = played.could - played.second_got >= self.GREAT_GAP
+        return only_good_move and 0.3 <= played.got <= 0.97 and played.board.legal_moves.count() > 1
+
+    def _is_miss(self, played: MoveContext) -> bool:
+        return (played.opponent_erred and played.could >= self.MISS_FROM
+                and played.loss >= 0.10 and played.got >= 0.35)
 
 
-def game_accuracy(moves: list[tuple[bool, float, float]]) -> tuple[float, float] | None:
-    """White's and Black's mean move accuracy. moves: (white moved, mover before, mover after)."""
-    sides = {True: [], False: []}
-    for white_moved, before, after in moves:
-        sides[white_moved].append(move_accuracy(before, after))
-    if not sides[True] and not sides[False]:
-        return None
-    return mean(sides[True]), mean(sides[False])
+class LichessRules(LabelRules):
+    name = "lichess"
+
+    LIMITS = (("blunder", 0.15), ("mistake", 0.10), ("inaccuracy", 0.05))
+    """The smallest loss for each label: Lichess's 0.3, 0.2 and 0.1 winning-chance drops, on the 0..1 scale."""
+
+    def _judge(self, played: MoveContext) -> str:
+        no_error = "best" if played.is_best else "good"
+        return next((name for name, limit in self.LIMITS if played.loss >= limit), no_error)
 
 
-def mean(values: list[float]) -> float:
-    return round(sum(values) / len(values), 1) if values else 100.0
+LABEL_RULES: dict[str, LabelRules] = {rules.name: rules for rules in (ChessComRules(), LichessRules())}

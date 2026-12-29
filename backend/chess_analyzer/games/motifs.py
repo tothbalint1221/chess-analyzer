@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 import chess
 
-from chess_analyzer.games.labels import PIECE_VALUES
+from chess_analyzer.games.material import PIECE_VALUES
 
 
 @dataclass(frozen=True)

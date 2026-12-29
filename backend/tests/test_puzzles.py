@@ -1,9 +1,12 @@
+import json
+
 import chess
 import pytest
 from fastapi.testclient import TestClient
 
 from chess_analyzer.api.app import app
 from chess_analyzer.domain import Puzzle
+from chess_analyzer.facade import create_game_api
 from chess_analyzer.puzzles.import_dump import pick
 from chess_analyzer.puzzles.lichess_puzzles import difficulty, puzzle_from_api
 from chess_analyzer.services import PuzzleService, UnknownPuzzleError
@@ -67,13 +70,41 @@ def test_lichess_fills_in_when_the_catalog_runs_dry_and_the_puzzles_are_kept(tmp
     assert [item.puzzle_id for item in reopened.attempts(10, None)] == ["api1"]
 
 
-def test_an_api_puzzle_starts_before_the_opponents_move():
+def test_an_api_puzzle_starts_before_the_opponents_move(tmp_path, monkeypatch):
     item = {"game": {"pgn": "e4 e5 Nf3 Nc6 Bc4 Nd4"},
             "puzzle": {"id": "x1", "rating": 1100, "plays": 10, "solution": ["f3e5", "d8g5"], "themes": ["fork"]}}
     found = puzzle_from_api(item)
+    assert found.history == ("e2e4", "e7e5", "g1f3", "b8c6", "f1c4")
     board = chess.Board(found.fen)
     assert board.turn == chess.BLACK and found.moves == ("c6d4", "f3e5", "d8g5")
     assert difficulty(500, 1100) == "easiest" and difficulty(1300, 1700) == "normal"
+
+    profile = tmp_path / "profile.json"
+    JsonFileProfileStore(profile).add_puzzles([found])
+    reopened = JsonFileProfileStore(profile)
+    assert reopened.puzzle(found.id) == found
+    game = create_game_api(store=reopened)
+    monkeypatch.setattr(app.state, "game", game)
+    try:
+        client = TestClient(app)
+        response = client.post("/api/puzzles/next", json={}).json()
+        assert response == client.get("/api/puzzles/x1").json()
+        assert response["history_moves"] == list(found.history)
+        replay = chess.Board()
+        for move in response["history_moves"]:
+            replay.push_uci(move)
+        assert replay.fen() == response["fen"]
+        replay.push_uci(response["moves"][0])
+        assert replay.peek().uci() == "c6d4"
+    finally:
+        game.close()
+
+
+def test_legacy_catalog_has_no_invented_history(tmp_path):
+    (tmp_path / "profile-puzzles.json").write_text(json.dumps({"puzzles": [
+        {"id": "legacy", "fen": FEN, "moves": ["f2g3", "e6e7"], "themes": [], "rating": 900}
+    ]}), encoding="utf-8")
+    assert JsonFileProfileStore(tmp_path / "profile.json").puzzle("legacy").history == ()
 
 
 def test_the_pick_shares_out_rating_bands_and_keeps_rare_themes():

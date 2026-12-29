@@ -20,7 +20,8 @@ router = APIRouter(prefix="/api/puzzles")
 
 def puzzle_response(puzzle: Puzzle) -> PuzzleResponse:
     return PuzzleResponse(id=puzzle.id, fen=puzzle.fen, moves=list(puzzle.moves), rating=puzzle.rating,
-                          themes=list(puzzle.themes), source=puzzle.source, opponent_first=puzzle.opponent_first)
+                          themes=list(puzzle.themes), source=puzzle.source, opponent_first=puzzle.opponent_first,
+                          history_moves=list(puzzle.history))
 
 
 @router.get("/themes")

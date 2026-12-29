@@ -304,6 +304,7 @@ class PuzzleResponse(BaseModel):
     themes: list[str]
     source: Literal["lichess", "own", "polgar", "famous"]
     opponent_first: bool = True
+    history_moves: list[str] = Field(default_factory=list, description="UCI moves up to fen, excluding moves[0].")
 
 
 class PuzzleThemeResponse(BaseModel):

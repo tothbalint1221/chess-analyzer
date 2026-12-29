@@ -35,7 +35,8 @@ def puzzle_from_api(item: dict) -> Puzzle:
     last = board.parse_san(sans[-1]).uci()
     data = item["puzzle"]
     return Puzzle(id=data["id"], fen=fen, moves=(last, *data["solution"]), rating=int(data["rating"]),
-                  themes=tuple(data.get("themes", ())), source=LICHESS, plays=data.get("plays"))
+                  themes=tuple(data.get("themes", ())), source=LICHESS, plays=data.get("plays"),
+                  history=tuple(move.uci() for move in board.move_stack))
 
 
 class LichessPuzzles:

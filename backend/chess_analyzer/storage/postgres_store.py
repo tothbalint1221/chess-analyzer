@@ -286,7 +286,7 @@ class PostgresProfileStore(ProfileStore):
         )
         return [row[0] for row in rows]
 
-    PUZZLE_COLUMNS = "id, fen, moves, rating, themes, source, rating_deviation, popularity, plays, opponent_first"
+    PUZZLE_COLUMNS = "id, fen, moves, rating, themes, source, rating_deviation, popularity, plays, opponent_first, history_moves"
     MINE = f"(p.profile_id IS NULL OR p.profile_id = %(profile)s) AND p.source IN {CATALOG_SOURCES!r}"
     """A profile sees the shared puzzles and those made from its own games, never another profile's.
     Woodpecker-only sources (Polgár, famous games) stay out of the Custom puzzles catalog."""
@@ -299,10 +299,11 @@ class PostgresProfileStore(ProfileStore):
         with self._pool.connection() as connection, connection.transaction(), connection.cursor() as cursor:
             before = cursor.execute("SELECT count(*) FROM puzzles").fetchone()[0]
             cursor.executemany(
-                f"""INSERT INTO puzzles ({self.PUZZLE_COLUMNS}) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                f"""INSERT INTO puzzles ({self.PUZZLE_COLUMNS}) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     ON CONFLICT (id) DO NOTHING""",
                 [(puzzle.id, puzzle.fen, list(puzzle.moves), puzzle.rating, list(puzzle.themes), puzzle.source,
-                  puzzle.rating_deviation, puzzle.popularity, puzzle.plays, puzzle.opponent_first) for puzzle in puzzles],
+                  puzzle.rating_deviation, puzzle.popularity, puzzle.plays, puzzle.opponent_first,
+                  list(puzzle.history)) for puzzle in puzzles],
             )
             return cursor.execute("SELECT count(*) FROM puzzles").fetchone()[0] - before
 
@@ -510,6 +511,7 @@ def puzzle_from_row(row: tuple) -> Puzzle:
     values = list(row)
     values[2] = tuple(values[2])  # moves
     values[4] = tuple(values[4])  # themes
+    values[10] = tuple(values[10])  # history_moves
     return Puzzle(*values)
 
 

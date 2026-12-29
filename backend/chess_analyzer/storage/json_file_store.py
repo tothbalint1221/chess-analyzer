@@ -82,7 +82,8 @@ class JsonFileProfileStore(InMemoryProfileStore):
         self._puzzles_path = self._path.with_name(f"{self._path.stem}-puzzles.json")
         if self._puzzles_path.exists():
             for item in json.loads(self._puzzles_path.read_text(encoding="utf-8")).get("puzzles", []):
-                puzzle = Puzzle(**{**item, "moves": tuple(item["moves"]), "themes": tuple(item["themes"])})
+                puzzle = Puzzle(**{**item, "moves": tuple(item["moves"]), "themes": tuple(item["themes"]),
+                                   "history": tuple(item.get("history", ()))})
                 self._puzzles[puzzle.id] = puzzle
         self._sets_path = self._path.with_name(f"{self._path.stem}-woodpecker.json")
         if self._sets_path.exists():

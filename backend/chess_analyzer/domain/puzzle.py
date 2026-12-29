@@ -25,6 +25,8 @@ class Puzzle:
     popularity: int | None = None
     plays: int | None = None
     opponent_first: bool = True
+    history: tuple[str, ...] = ()
+    """UCI moves from the standard starting position to fen, when supplied by the source."""
 
 
 @dataclass(frozen=True)

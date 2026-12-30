@@ -1,5 +1,5 @@
-import { EvaluationBar } from '../components/EvaluationBar'
-import { whiteShare } from '../analysis'
+import { material, Material } from '../components/Material'
+import { ReviewEvaluation } from './ReviewEvaluation'
 import { BoardWorkspace } from '../components/BoardWorkspace'
 import { useEffect, useMemo, useState } from 'react'
 import type { AnalysisApiClient } from '../api'
@@ -44,7 +44,7 @@ export function GamePlayer(props: Props) {
     </div>
     {error && <div role="alert">{error}<button onClick={reload}>Reload</button></div>}
     {!game && !error && <p>Loading game…</p>}
-    {game && <Replay key={game.id + ':' + (review?.status === 'done')} api={props.api} active={props.active} game={game} review={review} settings={props.settings} onAnalyze={props.onAnalyze}>
+    {game && <Replay key={game.id} api={props.api} active={props.active} game={game} review={review} settings={props.settings} onAnalyze={props.onAnalyze}>
       <ReviewControls options={options} change={props.change} resume={pending}
         busy={starting || (pending && !review)} onStart={() => start(options)}
         label={starting ? 'Starting…' : pending ? statusText(status) : status?.status === 'done' ? 'Review again' : 'Review game'}/>
@@ -70,9 +70,8 @@ function Replay({ api, active, game, review, settings, onAnalyze, children }: Pi
   const position = branch?.moves[branch.cursor - 1] ?? positions[ply]
   const detail = review?.moves[ply - 1]
   const [forward, setForward] = useState(false)
-  const value = branch ? undefined : ply === 0 ? review?.moves[0]?.before : detail?.after
-  const share = value?.mate === 0 ? (position?.turn === 'w' ? 100 : 0)
-    : value ? whiteShare({ score_cp: value.cp, mate: value.mate }) : 50
+  const saved = ply === 0 ? review?.moves[0]?.before : detail?.after
+  const showBar = settings.engine.evalBar && (!!review?.moves.length || !!branch)
 
   function go(index: number, animate = false) {
     setForward(animate && !branch && index === ply + 1 && index <= end)
@@ -81,13 +80,13 @@ function Replay({ api, active, game, review, settings, onAnalyze, children }: Pi
     setPly(Math.max(0, Math.min(end, index)))
   }
   const step = branch?.cursor ?? ply
-  const limit = branch ? (settings.engine.enabled ? branch.moves.length : branch.visited) : end
+  const limit = line.limit ?? end
   const jump = branch ? seek : (index: number) => go(index, true)
 
   useEffect(() => {
     if (!active) return
     function key(e: KeyboardEvent) {
-      if (e.altKey || e.ctrlKey || e.metaKey || end < 0) return
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || end < 0) return
       if (e.target instanceof HTMLElement && e.target.matches('input,select,textarea,[contenteditable]')) return
       switch (e.key) {
         case 'ArrowLeft': jump(step - 1); break
@@ -103,6 +102,9 @@ function Replay({ api, active, game, review, settings, onAnalyze, children }: Pi
     return () => window.removeEventListener('keydown', key)
   })
 
+  const inventory = useMemo(() => material(positions[0]?.fen ?? '',
+    positions.slice(1, ply + 1).concat(branch?.moves.slice(0, branch.cursor) ?? [])), [positions, ply, branch])
+
   if (!position) return <p role="alert">The game contains an invalid move or starting position.</p>
   function play(uci: string) {
     setStepping(true)
@@ -116,8 +118,9 @@ function Replay({ api, active, game, review, settings, onAnalyze, children }: Pi
     const accuracy = review?.accuracy?.[side]
     const lastPly = positions[ply].turn === side[0] ? ply : ply - 1
     const seconds = !branch && lastPly > 0 ? game.clocks?.[lastPly - 1] : null
-    return <div className="player"><i className={'piece-dot ' + side}/>{game[side]}
+    return <div className="player"><i className={'piece-dot ' + side}/><div className="player-name">{game[side]}</div>
       <small>{side === 'white' ? game.white_elo : game.black_elo}</small>
+      <Material data={inventory} side={side}/>
       {accuracy != null && <span title="Accuracy">{accuracy.toFixed(1)}%</span>}
       {seconds != null && <time aria-label={side + ' remaining time'} dateTime={'PT' + seconds + 'S'}>
         {clockText(seconds)}
@@ -127,11 +130,12 @@ function Replay({ api, active, game, review, settings, onAnalyze, children }: Pi
   const best = detail?.best && detail.best !== detail.uci && ply > 0
     ? advance(positions[ply - 1].fen, detail.best) : undefined
   return <BoardWorkspace name="review">
-  <div className="game-replay" data-evaluation={!!review?.moves.length && settings.engine.evalBar}>
+  <div className="game-replay" data-evaluation={showBar}>
     <div className="replay-board">
       {player(other)}
       <div className="review-board-position">
-        {settings.engine.evalBar && value && <EvaluationBar orientation={orientation} share={share} score={score(value).replace('+', '')}/>}
+        {showBar && <ReviewEvaluation api={api} orientation={orientation} engine={settings.engine}
+          active={active} fen={position.fen} saved={saved} branch={branch}/>}
         <Board fen={position.fen} orientation={orientation} settings={settings} lastMove={position.uci || undefined}
           hint={settings.engine.enabled ? branch?.moves[step]?.uci : undefined} onMove={play}/>
         {!branch && detail && <MoveEffects forward={forward} key={ply} move={detail} orientation={orientation} settings={settings}/>}
@@ -146,27 +150,31 @@ function Replay({ api, active, game, review, settings, onAnalyze, children }: Pi
           {children}
         </details>
       </> : <>
-        {review?.status === 'done' && review.moves.length ?
-          <button className="back" aria-label="Summary" onClick={() => { line.clear(); setStepping(false) }}>
-            <ArrowLeft size={16}/> Summary
-          </button> : <><h2>{game.opening || 'Game review'}</h2>{children}</>}
-        {review && <div className="game-highlights">
-          {(['brilliant', 'great', 'inaccuracy', 'mistake', 'miss', 'blunder'] as const).map(label => {
-            const matches = review.moves.filter(m => m.label === label)
-            if (!matches.length) return null
-            const target = matches.find(m => m.ply > ply) ?? matches[0]
-            return <button key={label} data-label={label} onClick={() => go(target.ply)}
-              title={'Jump to next ' + label}>{label} · {matches.length}</button>
-          })}
-        </div>}
-        <div className="game-feedback" aria-live="polite">
-          {branch ? <TryLine branch={branch} seek={seek} close={() => go(branch.returnPly)} enabled={settings.engine.enabled}/>
-            : detail ? <>
-              <strong><MoveBadge label={detail.label}/> {detail.san} · <span>{detail.label}</span></strong>
-              <span>{score(detail.before)} → {score(detail.after)}</span>
-              {best && <button onClick={() => { setPly(ply - 1); line.play(best, ply) }}>Try {best.san}</button>}
-              {detail.idea && <MoveOrder move={detail} positions={positions}/>}
-            </> : <span>{ply ? position.san : 'Starting position'} · Select a move or use ← →</span>}
+        <div className="review-context">
+          {!branch && <>
+            {review?.status === 'done' && review.moves.length ?
+              <button className="back" aria-label="Summary" onClick={() => { line.clear(); setStepping(false) }}>
+                <ArrowLeft size={16}/> Summary
+              </button> : <><h2>{game.opening || 'Game review'}</h2>{children}</>}
+            {review && <div className="game-highlights">
+              {(['brilliant', 'great', 'inaccuracy', 'mistake', 'miss', 'blunder'] as const).map(label => {
+                const matches = review.moves.filter(m => m.label === label)
+                if (!matches.length) return null
+                const target = matches.find(m => m.ply > ply) ?? matches[0]
+                return <button key={label} data-label={label} onClick={() => go(target.ply)}
+                  title={'Jump to next ' + label}>{label} · {matches.length}</button>
+              })}
+            </div>}
+          </>}
+          <div className="game-feedback" aria-live="polite">
+            {branch ? <TryLine branch={branch} seek={seek} close={() => go(branch.returnPly)} enabled={settings.engine.enabled}/>
+              : detail ? <>
+                <strong><MoveBadge label={detail.label}/> {detail.san} · <span>{detail.label}</span></strong>
+                <span>{score(detail.before)} → {score(detail.after)}</span>
+                {best && <button onClick={() => { setPly(ply - 1); line.play(best, ply) }}>Try {best.san}</button>}
+                {detail.idea && <MoveOrder move={detail} positions={positions}/>}
+              </> : <span>{ply ? position.san : 'Starting position'} · Select a move or use ← →</span>}
+          </div>
         </div>
         <MoveTable startFen={positions[0].fen} moves={positions.slice(1).map(p => p.san)} ply={ply}
           onSelect={go} badge={i => {

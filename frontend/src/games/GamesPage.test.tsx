@@ -73,6 +73,38 @@ test('replay keeps the side and move number from PGN starting positions', () => 
   expect(move).toMatchObject({ san: 'c1=N', number: 42, turn: 'b' })
 })
 
+test.each([
+  ['chesscom', 'lichess', 'brilliant'],
+  ['lichess', 'chesscom', 'best'],
+] as const)('32.Qxf7 keeps the saved %s verdict when local rules are %s', async (rules, local, label) => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  const api = new HttpApiClient()
+  const status = { status: 'done' as const, progress: 1 }
+  vi.spyOn(api, 'getGame').mockResolvedValue({
+    id: 'sacrifice', moves: ['d7f7'], start_fen: '5r1k/p2Q1rpp/1p6/4R3/6P1/P1PP3q/6n1/2KR4 w - - 5 32',
+    white: 'Alice', black: 'Bob', source: 'lichess', pgn: '32. Qxf7 *', white_elo: null, black_elo: null,
+    user_color: 'white', played_at: null, opening: null, plies: 1, review: status, result: '*', time_class: null,
+  })
+  vi.spyOn(api, 'getReview').mockResolvedValue({ ...status, depth: 10, rules, accuracy: null,
+    moves: [{ ply: 1, uci: 'd7f7', san: 'Qxf7', best: 'd7f7', label,
+      before: { cp: 638, mate: null }, after: { cp: 564, mate: null } }] })
+  try {
+    await act(async () => root.render(<GamePlayer api={api} id="sacrifice" active
+      settings={{ ...DEFAULT_SETTINGS, reviewRules: local }} options={{ depth: 18, rules: local }}
+      change={vi.fn()} back={vi.fn()} onAnalyze={vi.fn()}/>))
+    const count = container.querySelector<HTMLButtonElement>(`[aria-label="${label} by white: 1"]`)
+    expect(count).not.toBeNull()
+    await act(async () => count!.click())
+    expect(container.querySelector('.game-feedback strong')?.textContent).toContain('Qxf7 · ' + label)
+  } finally {
+    await act(async () => root.unmount())
+    vi.unstubAllGlobals()
+  }
+})
+
 test('resuming a review uses its saved settings even when this device has different defaults', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
@@ -86,7 +118,8 @@ test('resuming a review uses its saved settings even when this device has differ
     source: 'pgn', pgn: '1. e4 e5 *', white_elo: null, black_elo: null, user_color: null, played_at: null,
     opening: null, plies: 2, review: status, result: '*', time_class: null,
   })
-  vi.spyOn(api, 'getReview').mockResolvedValue({ ...status, ...saved, moves: [], accuracy: null })
+  const poll = vi.spyOn(api, 'getReview').mockResolvedValue({ ...status, ...saved, moves: [], accuracy: null })
+  vi.useFakeTimers()
   const request = vi.spyOn(api, 'reviewGame').mockResolvedValue(status)
   try {
     await act(async () => root.render(<GamePlayer api={api} id="a" active settings={DEFAULT_SETTINGS}
@@ -98,7 +131,18 @@ test('resuming a review uses its saved settings even when this device has differ
     await act(async () => controls.querySelector('button')!.click())
     expect(request).toHaveBeenCalledWith('a', saved)
     expect(container.querySelector('progress')?.value).toBe(0.5)
+
+    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' })) })
+    expect(container.querySelector('.move-list [aria-current=true]')?.textContent).toContain('e4')
+    poll.mockResolvedValue({ ...saved, status: 'done', progress: 1, accuracy: null,
+      moves: [{ ply: 1, uci: 'e2e4', san: 'e4', best: 'd2d4', label: 'mistake',
+        before: { cp: 10, mate: null }, after: { cp: -100, mate: null } }] })
+    await act(async () => { await vi.advanceTimersByTimeAsync(1250) })
+    expect(container.textContent).toContain('Try d4')
+    expect(container.querySelector('.move-list [aria-current=true]')?.textContent).toContain('e4')
+    expect(container.querySelector('.review-summary')).toBeNull()
   } finally {
+    vi.useRealTimers()
     await act(async () => root.unmount())
     vi.unstubAllGlobals()
   }
@@ -180,11 +224,14 @@ test('import defaults to Rapid, review a mistake and explore the best move witho
     expect(container.querySelector('.game-feedback')?.textContent).toContain('mistake')
     vi.useFakeTimers()
     await click('Try d4')
+    expect(container.querySelector('.eval-bar')?.getAttribute('aria-busy')).toBe('true')
     await act(async () => { await vi.advanceTimersByTimeAsync(150) })
     expect(container.querySelectorAll('[aria-label="Stockfish continuation"] button')).toHaveLength(10)
     expect(container.querySelector('.review-motifs, .player time')).toBeNull()
     expect(container.querySelector('.board-badge')).toBeNull()
+    expect(container.querySelector('.eval-bar')?.getAttribute('aria-valuetext')).toBe('0.30')
     await click('2. c4')
+    expect(container.querySelector('.eval-bar')?.getAttribute('aria-busy')).toBe('true')
     await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' })) })
     expect(container.querySelector('.try-line [aria-current=true]')?.textContent).toContain('d5')
     await click('Analyze position')
@@ -194,7 +241,37 @@ test('import defaults to Rapid, review a mistake and explore the best move witho
     const original = branch.tree.nodes[ROOT].children[0]
     expect(currentLine(branch.tree, original).map(n => n.san)).toEqual(['e4', 'e5'])
     expect(evaluate).toHaveBeenCalledTimes(1)
+    evaluate.mockImplementationOnce(async ({ fen, depth }) => ({
+      fen, depth, lines: [{ score_cp: -85, mate: null, moves: [] }],
+    }))
+    await act(async () => { await vi.advanceTimersByTimeAsync(150) })
+    expect(container.querySelector('.eval-bar')?.getAttribute('aria-valuetext')).toBe('-0.85')
+    expect(container.querySelectorAll('[aria-label="Stockfish continuation"] button')).toHaveLength(10)
+    await click('Flip board')
+    expect(container.querySelector('.eval-bar--flipped')?.getAttribute('aria-valuetext')).toBe('-0.85')
+    await click('Flip board')
+    await act(async () => root.render(<GamesPage api={api} settings={{
+      ...settings, engine: { ...settings.engine, enabled: false },
+    }} onAnalyze={open}/>))
+    expect(container.querySelector('.eval-bar')).toBeNull()
+    await act(async () => { await vi.advanceTimersByTimeAsync(150) })
+    expect(evaluate).toHaveBeenCalledTimes(2)
+    const press = async (key: string) => {
+      await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key })) })
+    }
+    const currentMove = () => container.querySelector('.try-line [aria-current=true]')?.textContent
+    await press('ArrowRight')
+    expect(currentMove()).toContain('c4')
+    expect(container.querySelector<HTMLButtonElement>('[aria-label="Next move"]')?.disabled).toBe(true)
+    await press('ArrowRight')
+    expect(currentMove()).toContain('c4')
+    await press('End')
+    expect(currentMove()).toContain('c4')
+    await act(async () => root.render(<GamesPage api={api} settings={settings} onAnalyze={open}/>))
+    await press('ArrowRight')
+    expect(currentMove()).toContain('e6')
     await click('Return to game')
+    expect(container.querySelector('.eval-bar')?.getAttribute('aria-valuetext')).toBe('-1.00')
     expect(container.querySelector('.game-feedback')?.textContent).toContain('mistake')
     await click('mistake · 1')
     expect(container.querySelector('.game-feedback')?.textContent).toContain('mistake')

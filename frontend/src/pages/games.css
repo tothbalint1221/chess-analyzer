@@ -81,7 +81,6 @@
 .replay-panel.replay-steps {
   display: flex; flex-direction: column; gap: 8px; min-height: max(540px, var(--preferred-board, 65dvh));
 }
-.replay-steps > .back { align-self: flex-start }
 .replay-steps .move-list { flex: 1 0 auto; height: 180px; max-height: none }
 .replay-steps .review-graph { height: 76px; flex: none }
 .replay-steps .game-feedback { padding: 8px; min-height: 56px }
@@ -108,3 +107,13 @@
 .replay-steps .game-feedback strong > span { text-transform: capitalize }
 .replay-steps .game-feedback strong { display: inline-flex; gap: 5px; align-items: center }
 .board-workspace[data-solo=true] .game-replay[data-evaluation=true] { padding-left: 0 }
+
+.review-context { display: flex; flex-direction: column; gap: 8px; min-width: 0 }
+.review-context > * { flex: none }
+.review-context > .back { align-self: flex-start }
+.review-context .try-line > div:first-child button { padding: 6px 10px; font-size: 13px }
+.review-context .try-line small { margin-top: 5px }
+.review-context .try-moves button { padding: 3px 6px; font-size: 13px }
+.review-board-position .eval-bar--pending {
+  display: grid; place-items: center; background: var(--button); color: var(--muted);
+}

@@ -58,15 +58,42 @@ body:has(.board-workspace[data-full=true]) { overflow: hidden }
     height: var(--board-size); overflow-y: auto;
   }
   .board-workspace[data-solo=false] .analysis__panel .move-list { flex: 1 1 150px; min-height: 110px }
+  /* Measure what remains after any profile warning, including when it wraps. */
+  .app-shell main:has(> div:not([hidden]) .game-replay) {
+    display: flex; flex-direction: column; height: calc(100dvh - var(--bar));
+  }
+  .app-shell main > div:not([hidden]):has(.game-replay) {
+    flex: 1; min-height: 0; container-type: size;
+  }
   .games-page:has(.game-replay) { padding-bottom: 0 }
+  .games-page .heading:has(+ .board-workspace .game-replay) { margin: 8px 0 }
+  .games-page .board-workspace[data-solo=false] .workspace-tools { bottom: calc(100% + 9px) }
   .app-shell .board-workspace[data-solo=false] .game-replay {
-    --replay-fit: max(360px, calc(100dvh - var(--bar) - 164px));
+    /* Heading (42 + 16), two player rows (78) and a 4px safety margin. */
+    --replay-fit: max(260px, calc(100cqh - 140px));
     grid-template-columns: minmax(0, min(var(--preferred-board, var(--replay-fit)), var(--replay-fit), 64%)) minmax(330px,1fr);
   }
   .board-workspace .game-replay .replay-panel.card {
     max-height: var(--replay-fit); min-height: 0; overflow-y: auto;
   }
-  .board-workspace .game-replay .replay-steps { height: var(--replay-fit) }
-  .board-workspace .replay-steps .move-list { flex: 1 1 180px; min-height: 105px }
-  .board-workspace .replay-steps > :not(.move-list) { flex-shrink: 0 }
+  .board-workspace .game-replay .replay-panel.replay-steps {
+    height: max(300px, var(--replay-fit)); max-height: none; overflow: hidden; padding: clamp(8px, 1.5dvh, 16px);
+  }
+  .board-workspace .replay-steps .move-list { flex: 1 1 0; min-height: min(105px, 13dvh) }
+  .board-workspace .replay-steps > .review-context {
+    flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; overscroll-behavior: contain;
+  }
+  .board-workspace .replay-steps .review-graph { height: clamp(44px, 9dvh, 76px) }
+  .board-workspace .replay-steps .game-nav { flex: none }
+  @container (max-height: 540px) {
+    .board-workspace .game-replay .replay-panel.replay-steps { gap: 5px; padding: 6px }
+    .board-workspace .replay-steps .game-feedback { padding: 4px 6px }
+    .board-workspace .replay-steps .review-graph { height: 36px }
+    .board-workspace .replay-steps .try-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px }
+    .review-context .try-line > div:first-child { grid-column: 2; grid-row: 1 }
+    .review-context .try-line > div:first-child strong { display: none }
+    .review-context .try-line small, .review-context .try-moves:last-child { grid-column: 1 / -1 }
+    .review-context .try-line .try-moves { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin }
+    .review-context .try-moves button { flex: none; white-space: nowrap }
+  }
 }

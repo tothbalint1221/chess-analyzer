@@ -40,9 +40,11 @@ export function useReviewLine(api: AnalysisApiClient, active: boolean, enabled: 
     return () => { cancelled = true; window.clearTimeout(timer) }
   }, [active, enabled, api, anchor, ready, depth])
 
+  const limit = branch ? (enabled ? branch.moves.length : branch.visited) : undefined
+
   function seek(cursor: number) {
     setBranch(b => {
-      if (!b || cursor < 0 || cursor > b.moves.length) return b
+      if (!b || b.anchor !== anchor || limit === undefined || cursor < 0 || cursor > limit) return b
       return { ...b, cursor, visited: Math.max(b.visited, cursor) }
     })
   }
@@ -53,7 +55,7 @@ export function useReviewLine(api: AnalysisApiClient, active: boolean, enabled: 
       anchor: move, returnPly: branch?.returnPly ?? returnPly })
   }
 
-  return { branch, seek, play, clear: () => setBranch(undefined) }
+  return { branch, limit, seek, play, clear: () => setBranch(undefined) }
 }
 
 export type ReviewBranch = Branch

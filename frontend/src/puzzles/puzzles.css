@@ -64,3 +64,11 @@
   .puzzle-session { gap: 8px }
   .puzzle-prompt { padding: 10px }
 }
+/* Collapsed panel: keep the result and Next puzzle at the board's right edge, where the panel was.
+   The board grows with the window's height, so a narrower window has no room there: they stay above the board. */
+@media (min-width: 761px) and (min-width: calc(100vh + 280px)) {
+  .app-shell .board-workspace[data-solo=true] .puzzle-play .puzzle-compact {
+    top: 0; right: auto; left: calc(50% + var(--board-size) / 2 + 12px);
+    height: auto; max-width: none; flex-direction: column; align-items: flex-start; font-size: 14px;
+  }
+}

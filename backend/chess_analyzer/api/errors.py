@@ -1,7 +1,7 @@
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from chess_analyzer.analysis import AnalysisSupersededError, EngineUnavailableError, InvalidPgnError
+from chess_analyzer.analysis import AnalysisSupersededError, EngineUnavailableError, HumanModelUnavailableError, InvalidPgnError
 from chess_analyzer.domain import UnknownLineError
 from chess_analyzer.explorer import ExplorerUnavailableError
 from chess_analyzer.games import GameSourceUnavailableError, UnknownPlayerError
@@ -26,6 +26,7 @@ NOT_FOUND = (UnknownOpeningError, UnknownLineError, UnknownSessionError, Unknown
 STATUS: dict[type[Exception], int] = {
     EngineUnavailableError: 503,
     ExplorerUnavailableError: 503,
+    HumanModelUnavailableError: 503,
     GameSourceUnavailableError: 503,
     ReviewUnavailableError: 503,
     AnalysisSupersededError: 409,
@@ -37,8 +38,8 @@ STATUS: dict[type[Exception], int] = {
 }
 """Every other domain error and its HTTP status. A subclass of ValueError listed here wins over ValueError."""
 
-WITH_REASON = (ExplorerUnavailableError, GameSourceUnavailableError, ReviewUnavailableError)
-"""These also tell the client why (no_token, rate_limited, no_engine, ...)."""
+WITH_REASON = (ExplorerUnavailableError, GameSourceUnavailableError, HumanModelUnavailableError, ReviewUnavailableError)
+"""These also tell the client why (no_token, rate_limited, no_engine, no_maia, ...)."""
 
 
 async def _not_found(request: Request, error: Exception) -> JSONResponse:

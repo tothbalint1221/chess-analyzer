@@ -6,6 +6,7 @@ from chess_analyzer.services.game_service import (
     InvalidGameRequestError,
     UnknownGameError,
 )
+from chess_analyzer.services.human_move_service import HumanMoveService
 from chess_analyzer.services.opening_service import OpeningService
 from chess_analyzer.services.profile_service import Profile, ProfileService
 from chess_analyzer.services.puzzle_service import PuzzleService, ThemeScore, UnknownPuzzleError
@@ -30,6 +31,7 @@ __all__ = [
     "AnalysisService",
     "ExplorerService",
     "GameService",
+    "HumanMoveService",
     "ImportResult",
     "InvalidGameRequestError",
     "InvalidRepertoireError",

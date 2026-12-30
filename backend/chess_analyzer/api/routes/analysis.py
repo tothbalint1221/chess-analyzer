@@ -9,6 +9,9 @@ from chess_analyzer.api.models import (
     EngineResponse,
     EvaluateRequest,
     EvaluationResponse,
+    HumanMoveResponse,
+    HumanMovesRequest,
+    HumanMovesResponse,
     LoadRequest,
     LoadResponse,
     MasterMoveResponse,
@@ -58,6 +61,12 @@ def evaluate(body: EvaluateRequest, game: Api) -> EvaluationResponse:
         depth=evaluation.depth,
         lines=[EngineLineResponse(score_cp=line.score_cp, mate=line.mate, moves=list(line.moves)) for line in evaluation.lines],
     )
+
+
+@router.post("/analysis/maia")
+def estimate_human_moves(body: HumanMovesRequest, game: Api) -> HumanMovesResponse:
+    estimate = game.estimate_human_moves(body.start_fen, body.moves, body.white_elo, body.black_elo)
+    return HumanMovesResponse(fen=estimate.fen, moves=[HumanMoveResponse(**asdict(move)) for move in estimate.moves])
 
 
 @router.get("/explorer/masters")

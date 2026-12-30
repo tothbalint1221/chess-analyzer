@@ -9,6 +9,7 @@ from chess_analyzer.domain import (
     Evaluation,
     Game,
     GameReview,
+    HumanEstimate,
     LineStats,
     MastersPosition,
     MoveResult,
@@ -23,6 +24,7 @@ from chess_analyzer.services import (
     AnalysisService,
     ExplorerService,
     GameService,
+    HumanMoveService,
     ImportResult,
     ReviewService,
     ReviewState,
@@ -56,6 +58,7 @@ class GameApi:
         reviews: ReviewService,
         puzzles: PuzzleService,
         woodpecker: WoodpeckerService,
+        human_moves: HumanMoveService,
         close_storage: Callable[[], None] = lambda: None,
     ) -> None:
         self._openings = openings
@@ -68,6 +71,7 @@ class GameApi:
         self._reviews = reviews
         self._puzzles = puzzles
         self._woodpecker = woodpecker
+        self._human_moves = human_moves
         self._close_storage = close_storage
 
     def openings(self) -> list[Opening]:
@@ -114,6 +118,9 @@ class GameApi:
 
     def evaluate(self, fen: str, lines: int, depth: int) -> Evaluation:
         return self._analysis.evaluate(fen, lines, depth)
+
+    def estimate_human_moves(self, start_fen: str, moves: list[str], white_elo: int, black_elo: int) -> HumanEstimate:
+        return self._human_moves.estimate(start_fen, moves, white_elo, black_elo)
 
     def masters(self, fen: str) -> MastersPosition:
         return self._explorer.masters(fen)

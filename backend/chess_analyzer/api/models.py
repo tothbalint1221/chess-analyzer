@@ -125,6 +125,26 @@ class EvaluationResponse(BaseModel):
     lines: list[EngineLineResponse]
 
 
+class HumanMovesRequest(BaseModel):
+    start_fen: str
+    moves: list[str] = Field(description="UCI moves from start_fen up to the position, without the move in question.")
+    white_elo: StrictInt = Field(description="Lichess blitz scale; the model learned from about 600 to 2600.")
+    black_elo: StrictInt
+
+
+class HumanMoveResponse(BaseModel):
+    uci: str
+    san: str
+    probability: float
+    """From 0 to 1: how likely a person is to play it, not how good it is."""
+
+
+class HumanMovesResponse(BaseModel):
+    fen: str
+    moves: list[HumanMoveResponse]
+    """Every legal move, most likely first. Empty when the game is over."""
+
+
 class RepertoireRequest(BaseModel):
     name: str
     lines: list[list[str]]

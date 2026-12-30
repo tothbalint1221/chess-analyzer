@@ -2,7 +2,7 @@ import os
 from contextlib import ExitStack
 from pathlib import Path
 
-from chess_analyzer.analysis import Engine, OpeningRecognizer
+from chess_analyzer.analysis import Engine, HumanMoveModel, NoHumanModel, OpeningRecognizer
 from chess_analyzer.analysis.stockfish_engine import create_engine
 from chess_analyzer.explorer import MastersExplorer
 from chess_analyzer.explorer.lichess_masters import create_masters_explorer, find_token
@@ -15,6 +15,7 @@ from chess_analyzer.services import (
     AnalysisService,
     ExplorerService,
     GameService,
+    HumanMoveService,
     OpeningService,
     ProfileService,
     PuzzleService,
@@ -26,6 +27,8 @@ from chess_analyzer.services import (
 from chess_analyzer.storage import JsonFileProfileStore, ProfileStore
 from chess_analyzer.training import BookBot
 from chess_analyzer.woodpecker import HalvingSchedule
+
+LOCAL_MAIA = Path(__file__).resolve().parents[2] / ".local" / "maia" / "maia3-5m.onnx"
 
 
 def create_profile_store() -> ProfileStore:
@@ -40,6 +43,20 @@ def create_profile_store() -> ProfileStore:
     return JsonFileProfileStore(Path(path)) if path else JsonFileProfileStore()
 
 
+def create_human_model() -> HumanMoveModel:
+    """Maia when its file (MAIA_PATH, otherwise backend/.local/maia) and requirements-maia.txt are both there.
+    MAIA_PATH set to an empty value means: no Maia (the tests use this)."""
+    configured = os.environ.get("MAIA_PATH")
+    path = LOCAL_MAIA if configured is None else Path(configured)
+    if not path.is_file():
+        return NoHumanModel()
+    try:
+        from chess_analyzer.analysis.maia_model import MaiaModel  # needs onnxruntime and numpy only here
+    except ImportError:
+        return NoHumanModel()
+    return MaiaModel(path)
+
+
 def create_game_api(
     store: ProfileStore | None = None,
     engine: Engine | None = None,
@@ -47,6 +64,7 @@ def create_game_api(
     sources: dict[str, GameSource] | None = None,
     review_engine: Engine | None = None,
     lichess_puzzles: LichessPuzzles | None = None,
+    human_model: HumanMoveModel | None = None,
 ) -> GameApi:
     """Builds the GameApi with today's parts. A new part (explorer bot, accounts, ...) is a change here only.
     If building fails halfway, everything this function opened is closed again. What the caller passed
@@ -92,6 +110,7 @@ def create_game_api(
             reviews,
             PuzzleService(store, lichess_puzzles),
             WoodpeckerService(store, store, HalvingSchedule()),
+            HumanMoveService(human_model or create_human_model()),
             close_storage=store.close,
         )
         opened.pop_all()  # built: from now on GameApi.close frees them

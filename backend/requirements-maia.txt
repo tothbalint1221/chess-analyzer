@@ -1,0 +1,4 @@
+# Optional: human move estimates (Maia-3). Without these the app runs as before.
+# The model file, backend/.local/maia/maia3-5m.onnx, is made by tools/export_maia.py.
+onnxruntime==1.32.0
+numpy==2.6.0
